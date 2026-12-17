@@ -1,0 +1,98 @@
+[
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libc-2.24.so.json",
+    "hash": "320bb4142e98f1ebd0c56b2834016744abaf026a0f92e0b235da577ed6ea3bf6"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libcurl.so.5.4.0.json",
+    "hash": "d4b3364bae326c96eb872fb576a7a1ebdc484c768e7662b1d9aee5857cd73b06"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libdl-2.24.so.json",
+    "hash": "ae0accbf3525c3779da6a3543d2034a7c054e262a909d030f5562c5469cd18a5"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libgcc_s.so.1.json",
+    "hash": "41ba94006852658c32698d7c73ebb7bf7289cf52fc6b861241e37ac1c7f1057c"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libGLESv2.so.2.0.json",
+    "hash": "2fdd94e207351c8b6718d70ded415b8558c8a7c84f5c82f433db1c20913af027"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libm-2.24.so.json",
+    "hash": "aa2b15c1f4dc1d3dc6367239944cc582a14c0b1a317a7a3bde6044104f8d2e9d"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libNDL_directmedia.so.1.0.0.json",
+    "hash": "57ac31d12a098e7d5546c75e79fd759bca8ef88c7c23c4b9ca443b79c3c8610e"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libpthread-2.24.so.json",
+    "hash": "ef8f351fad88e4eeac205d2c3aed466737143c9af00a91d8f1ed7d0f2c336397"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__librt-2.24.so.json",
+    "hash": "a12358e40ac139cb82d3d726a4191df14864bd3f2f4a6a84fc7a48b8cd183dfd"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libSDL2_image-2.0.so.0.0.1.json",
+    "hash": "a9f59194ee9c550b7939000858923e52b59a3bc4c5ecd67d7e9369931cedc4d9"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libSDL2_ttf-2.0.so.0.14.0.json",
+    "hash": "9dca510ecd4f31010297d263271e46e6d1469f7e6d4d237562e05c298de7e1ad"
+  },
+  {
+    "name": "05.40.20.01-HE_DTV_W19P_AFADATAA__libSDL2-2.0.so.0.4.1.json",
+    "hash": "798956d0f276e0b8b8ba28bdb6899172a85e440dee5cfec72153c827bdac0aa8"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libc-2.24.so.json",
+    "hash": "aac4e706673eb6fbf6f4dbfba15ed8cb71f3aa862b9ce54bd763e914f36825d6"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libcurl.so.5.4.0.json",
+    "hash": "b5c7abe489b70db7aae922a7884f8141bf4abf317e91a12c1d4a5a4d158e3a16"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libdl-2.24.so.json",
+    "hash": "ae0accbf3525c3779da6a3543d2034a7c054e262a909d030f5562c5469cd18a5"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libgcc_s.so.1.json",
+    "hash": "41ba94006852658c32698d7c73ebb7bf7289cf52fc6b861241e37ac1c7f1057c"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libGLESv2.so.2.0.json",
+    "hash": "344d03f02238f8fb9a94086a99b00da7fd59ffb560db01a068cea63c2ff33b5d"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libm-2.24.so.json",
+    "hash": "aa2b15c1f4dc1d3dc6367239944cc582a14c0b1a317a7a3bde6044104f8d2e9d"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libNDL_directmedia.so.1.0.0.json",
+    "hash": "57ac31d12a098e7d5546c75e79fd759bca8ef88c7c23c4b9ca443b79c3c8610e"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libpthread-2.24.so.json",
+    "hash": "ef8f351fad88e4eeac205d2c3aed466737143c9af00a91d8f1ed7d0f2c336397"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__librt-2.24.so.json",
+    "hash": "a12358e40ac139cb82d3d726a4191df14864bd3f2f4a6a84fc7a48b8cd183dfd"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libSDL2_image-2.0.so.0.0.1.json",
+    "hash": "a9f59194ee9c550b7939000858923e52b59a3bc4c5ecd67d7e9369931cedc4d9"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libSDL2_ttf-2.0.so.0.14.0.json",
+    "hash": "9dca510ecd4f31010297d263271e46e6d1469f7e6d4d237562e05c298de7e1ad"
+  },
+  {
+    "name": "05.50.15.01-HE_DTV_W18R_AFAAATAA__libSDL2-2.0.so.0.4.1.json",
+    "hash": "798956d0f276e0b8b8ba28bdb6899172a85e440dee5cfec72153c827bdac0aa8"
+  }
+]

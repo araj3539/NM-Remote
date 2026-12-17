@@ -1,0 +1,34 @@
+# Only source files and curated assets belong in this repository.
+/node_modules/
+/dist/
+/.test/
+/package/nmremote
+/*.ipk
+/*.bmp
+/transition_compare.c
+/toolchain/cache-*/
+/toolchain/deps/
+/toolchain/fw/
+/toolchain/sdk/
+/toolchain/zig/
+/toolchain/*.zip
+/toolchain/*.whl
+/toolchain/*.bz2
+/toolchain/*.part
+/toolchain/*.elf
+/toolchain/*.so
+/toolchain/curl-import.s
+__pycache__/
+*.pyc
+.env*
+*.key
+*.pem
+!/package/cacert.pem
+*.p12
+*.ed25519
+*.log
+.DS_Store
+Thumbs.db
+
+# Keep local evaluation notes out of releases.
+/docs/testing.md

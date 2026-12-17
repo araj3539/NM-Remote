@@ -1,0 +1,1 @@
+{"id":"local.tv.nmremote","version":"0.7.1","title":"NM Remote","type":"native","main":"nmremote","vendor":"Independent TV client","icon":"icon.png","largeIcon":"large.png","iconColor":"#0c1723","bgColor":"#0c1723","requiredACG":[],"appDescription":"Unofficial native NetMirror TV client for webOS 4.x"}

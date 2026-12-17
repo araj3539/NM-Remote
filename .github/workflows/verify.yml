@@ -1,0 +1,32 @@
+name: Verify NM Remote
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webos:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test desktop behavior, build ARM and verify the package
+        shell: pwsh
+        run: .\build.ps1 -Test
+      - name: Verify repeatable packaging
+        shell: pwsh
+        run: |
+          $built = Get-ChildItem dist -Filter '*.ipk'
+          python package_ipk.py .test/repacked.ipk
+          if ($LASTEXITCODE) { throw 'Repack failed' }
+          if ((Get-FileHash $built.FullName).Hash -ne (Get-FileHash .test/repacked.ipk).Hash) {
+            throw 'Repack changed the file hash'
+          }
