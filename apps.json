@@ -18,13 +18,13 @@
         "id": "local.tv.nmremote",
         "title": "NM Remote",
         "type": "native",
-        "version": "0.7.1",
+        "version": "0.7.2",
         "appDescription": "Unofficial native NetMirror TV client for webOS 4.x",
         "rootRequired": false,
         "iconUri": "https://raw.githubusercontent.com/araj3539/NM-Remote/main/package/large.png",
-        "ipkUrl": "https://github.com/araj3539/NM-Remote/releases/download/v0.7.1/local.tv.nmremote_0.7.1_arm.ipk",
+        "ipkUrl": "https://github.com/araj3539/NM-Remote/releases/download/v0.7.2/local.tv.nmremote_0.7.2_arm.ipk",
         "ipkHash": {
-          "sha256": "482c3c533423c20e3ea31135ed57fa53b85c63c234359eba62bb5118d2e1fa2d"
+          "sha256": "bdb91862ae1e21c7e32af199545af762adfd18f516cc991ab883bf6144e1f865"
         }
       }
     }

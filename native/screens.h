@@ -80,7 +80,7 @@ static void tileArt(Row*r,int index,int x,int y,int w,int h,int on){
  color(BG);SDL_RenderFillRects(render,corners,24);
 }
 static void shelf(int r,int y){
- Row*l=&rows[r];int active=zone==2&&focusRow()==r;
+ Row*l=&rows[r];int active=zone==2&&focusRow()==r&&(!pointerActive||pointedTile());
  text(54,y,-24,960,WHITE,l->name);
  if(active){
   char index[48];snprintf(index,sizeof index,"%d  /  %d",focusCol()+1,l->n);text(1134,y+3,18,110,DIM,index);
@@ -187,7 +187,8 @@ static void keypad(int auth){
   int d=auth?3:8,x=ox+i%d*w,y=oy+i/d*h;
   int ww=w-9;
   if(!auth&&i>=36){x+=i==37?10:i>=38?3:0;ww+=i==36?10:i==37?-7:i==39?-3:0;}
-  int hot=region(x,y,ww,h-9,KEYCAP,i,0);
+  /* Split each nine-pixel gutter between its two adjacent keys. */
+  int hot=region(x-4,y-4,ww+9,h,KEYCAP,i,0);
   int on=focused(hot,screen!=RESULTS&&focus==i);
   rounded(x,y,ww,h-9,12,on?WHITE:i==(auth?11:39)?HOT:TILE);
   center(x,y,ww,h-9,auth?-25:i>=36?-15:-21,on?INK:WHITE,label);

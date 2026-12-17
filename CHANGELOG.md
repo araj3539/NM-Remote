@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.7.2
+
+- Moving the pointer across gaps on Home or Search no longer flashes the last button selection.
+- Adjacent keyboard keys share the space between them. The selected key stays highlighted while you type with the pointer.
+- As a row slides, the highlight follows the current position of the pointer and respects clipped cards.
+
 ## 0.7.1
 
 - Remote buttons and the scroll wheel hide the cursor immediately across Home, Search, sign-in, details and playback.

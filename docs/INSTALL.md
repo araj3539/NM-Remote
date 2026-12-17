@@ -44,7 +44,7 @@ In the folder containing both files, run one of the following commands. Adjust t
 **Windows PowerShell**
 
 ~~~powershell
-$file = 'local.tv.nmremote_0.7.1_arm.ipk'
+$file = 'local.tv.nmremote_0.7.2_arm.ipk'
 $expected = ((Get-Content -Raw "$file.sha256") -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 'Checksum matches'
@@ -53,13 +53,13 @@ if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum
 **macOS**
 
 ~~~sh
-shasum -a 256 -c local.tv.nmremote_0.7.1_arm.ipk.sha256
+shasum -a 256 -c local.tv.nmremote_0.7.2_arm.ipk.sha256
 ~~~
 
 **Linux**
 
 ~~~sh
-sha256sum -c local.tv.nmremote_0.7.1_arm.ipk.sha256
+sha256sum -c local.tv.nmremote_0.7.2_arm.ipk.sha256
 ~~~
 
 If the hashes differ, stop and download both files from the same release again.

@@ -1,7 +1,7 @@
 enum {FILTER=1,KEYCAP,TOP,HERO,FEATURE,TITLE,CHEV,EPISODE,SEASON,RESULT,CMD,TOOL,CHOICE,SEEK,DISMISS};
 typedef struct{SDL_Rect r;int mode,a,b;} Hit;
 static Hit hit[120],pointed;
-static int nhit,pointX,pointY,pointKnown,matched,layout=-1;
+static int nhit,pointX,pointY,pointKnown,pointerActive,layout=-1;
 /* Keep a target by function and item, never by its position in the draw list.
    Hovering must not reflow a shelf or scroll the choices underneath the hand. */
 static int viewKey(void){return player.thread?100+player.panel:screen;}
@@ -10,7 +10,16 @@ static void releasePoint(void){
  pointed.mode=0;
 }
 static int pointing(void){return pointed.mode&&layout==viewKey();}
-static int focused(int hover,int arrows){return pointing()?hover:arrows;}
+/* Pointer ownership does not end between targets. Blank space has no
+   highlight, even when the D-pad's saved selection is on another row. */
+static int focused(int hover,int arrows){return pointerActive?hover:arrows;}
+static int containsPoint(SDL_Rect r){
+ return pointX>=r.x&&pointX<r.x+r.w&&pointY>=r.y&&pointY<r.y+r.h;
+}
+static Hit targetAtPointer(void){
+ for(int i=nhit-1;i>=0;i--)if(containsPoint(hit[i].r))return hit[i];
+ return (Hit){0};
+}
 static int pointedTile(void){
  return pointing()&&pointed.mode==TITLE&&zone==2&&pointed.a<total&&pointed.b<rows[pointed.a].n;
 }
@@ -18,9 +27,20 @@ static int focusRow(void){return pointedTile()?pointed.a:row;}
 static int focusCol(void){return pointedTile()?pointed.b:col;}
 static void beginRegions(void){
  if(layout!=viewKey()){releasePoint();layout=viewKey();}
- nhit=matched=0;
+ nhit=0;
 }
-static void endRegions(void){if(!matched)releasePoint();}
+static void trackPoint(Hit h){
+ if(h.mode==DISMISS)h.mode=0;
+ if(h.mode==pointed.mode&&h.a==pointed.a&&h.b==pointed.b){pointed=h;return;}
+ releasePoint();pointed=h;
+ if(pointedTile())changedAt=SDL_GetTicks();
+}
+static void endRegions(void){
+ /* A shelf may animate under a stationary pointer. Resolve the topmost
+    visible target after clipping so OK and the outline stay together. */
+ if(pointerActive&&!net.thread&&layout==viewKey())trackPoint(targetAtPointer());
+ else if(!pointerActive||net.thread)releasePoint();
+}
 static void handoff(void);
 static void invoke(Hit h,int x);
 /* The app, not an individual screen or decoder, owns the input mode.
@@ -31,7 +51,7 @@ static Uint32 lastButtonAt;
 static int anchorX,anchorY,anchorKnown;
 static void buttonInput(Uint32 now){
  if(!buttonMode){anchorKnown=pointKnown;anchorX=pointX;anchorY=pointY;}
- buttonMode=1;lastButtonAt=now;setCursor(0);
+ pointerActive=0;buttonMode=1;lastButtonAt=now;setCursor(0);
 }
 static int allowMotion(int x,int y,Uint32 now){
  if(!buttonMode)return 1;
@@ -43,7 +63,7 @@ static int allowMotion(int x,int y,Uint32 now){
 }
 static void cursorNotice(int show,Uint32 now){
  if(!show){
-  if(player.thread)handoff();
+  if(player.thread){handoff();pointerActive=0;}
   /* Leave the last library target in place for the upcoming arrow. */
   cursorOff=1;return;
  }
@@ -59,7 +79,7 @@ static void cursorNotice(int show,Uint32 now){
 #endif
 }
 static void resetInput(void){
- releasePoint();pointKnown=player.hasPoint=anchorKnown=buttonMode=0;setCursor(1);
+ releasePoint();pointerActive=pointKnown=player.hasPoint=anchorKnown=buttonMode=0;setCursor(1);
 }
 /* Ignore duplicate coordinates and small motion from a resting remote.
    The anchor stays fixed until motion exceeds the threshold. */
@@ -73,7 +93,7 @@ static int movedPointer(int x,int y,int click,Uint32 now){
 static void videoIdle(Uint32 now){
  if(!player.thread)return;
  if(now-player.pointerAt>=2600&&!cursorOff){
-  handoff();setCursor(0);
+  handoff();pointerActive=0;setCursor(0);
  }
  if(!player.panel&&!GET(pause)&&(Sint32)(now-player.overlay)>=0)player.bar=0;
 }
@@ -85,10 +105,7 @@ static const char chars[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 static int region(int x,int y,int w,int h,int mode,int a,int b){
  if(nhit>=COUNT(hit))return 0;
  Hit target={{x,y,w,h},mode,a,b};hit[nhit++]=target;
- if(pointing()&&pointed.mode==mode&&pointed.a==a&&pointed.b==b){
-  matched=1;pointed.r=target.r;return 1;
- }
- return 0;
+ return pointerActive&&pointing()&&pointed.mode==mode&&pointed.a==a&&pointed.b==b&&containsPoint(target.r);
 }
 static int itemsIn(int panel){
  return panel==1?GET(tracks):panel==2?GET(nsubs)+3:GET(nq);
@@ -353,25 +370,13 @@ static void pointer(int x,int y,int click){
  if(click){buttonMode=0;setCursor(1);}
  if(player.thread){
   if(!movedPointer(x,y,click,SDL_GetTicks()))return;
- }else if(!click&&pointKnown){
-  /* A resting remote can emit repeated coordinates after an arrow press. */
-  int dead=pointing()?2:8;
-  if(abs(x-pointX)<dead&&abs(y-pointY)<dead)return;
- }
- setCursor(1);pointKnown=1;pointX=x;pointY=y;
- Hit prior=pointed;Uint32 changed=changedAt;
+ }else if(!click&&pointerActive&&pointKnown&&x==pointX&&y==pointY)return;
+ setCursor(1);pointerActive=pointKnown=1;pointX=x;pointY=y;
+ Hit h=targetAtPointer();
+ if(!click){trackPoint(h);return;}
  releasePoint();
- for(int i=nhit-1;i>=0;i--){
-  Hit h=hit[i];SDL_Rect b=h.r;
-  if(x<b.x||x>=b.x+b.w||y<b.y||y>=b.y+b.h)continue;
-  if(click)invoke(h,x);
-  else if(h.mode!=DISMISS){
-   pointed=h;
-   if(pointedTile()){
-    changedAt=prior.mode==TITLE&&prior.a==h.a&&prior.b==h.b?changed:SDL_GetTicks();
-   }
-  }
-  return;
- }
- if(click&&player.thread){if(player.panel||player.bar)player.panel=player.bar=0;else videoKey(OK);}
+ if(h.mode)invoke(h,x);
+ else if(player.thread){if(player.panel||player.bar)player.panel=player.bar=0;else videoKey(OK);}
+ /* A click can edit the query without changing screens. Keep the key lit. */
+ if(!net.thread&&layout==viewKey())trackPoint(h);
 }

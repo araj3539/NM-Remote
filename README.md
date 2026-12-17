@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/araj3539/NM-Remote/releases/latest"><img alt="Download v0.7.1" src="https://img.shields.io/badge/Download-v0.7.1-ef3658?style=for-the-badge&amp;logo=github"></a>
+  <a href="https://github.com/araj3539/NM-Remote/releases/latest"><img alt="Download v0.7.2" src="https://img.shields.io/badge/Download-v0.7.2-ef3658?style=for-the-badge&amp;logo=github"></a>
   <a href="docs/INSTALL.md"><img alt="Installation guide for webOS 4.x" src="https://img.shields.io/badge/webOS-4.x-5944a1?style=for-the-badge"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-283247?style=for-the-badge"></a>
 </p>
 
 <p align="center">
   <b><a href="docs/INSTALL.md">Installation guide</a></b> &nbsp; · &nbsp;
-  <a href="https://github.com/araj3539/NM-Remote/releases/download/v0.7.1/local.tv.nmremote_0.7.1_arm.ipk">Download ARM IPK</a> &nbsp; · &nbsp;
+  <a href="https://github.com/araj3539/NM-Remote/releases/download/v0.7.2/local.tv.nmremote_0.7.2_arm.ipk">Download ARM IPK</a> &nbsp; · &nbsp;
   <a href="#remote-guide">Remote guide</a> &nbsp; · &nbsp;
   <a href="CHANGELOG.md">Release notes</a>
 </p>
@@ -25,7 +25,7 @@ This build targets **ARM TVs running webOS 4.x** with an existing Homebrew Chann
 
 | From your TV | From your computer |
 | --- | --- |
-| Add the [custom Homebrew repository](docs/INSTALL.md#install-from-homebrew-channel) and select **NM Remote**. | [Download the IPK](https://github.com/araj3539/NM-Remote/releases/download/v0.7.1/local.tv.nmremote_0.7.1_arm.ipk) and follow the [Device Manager instructions](docs/INSTALL.md#install-the-ipk-from-a-computer). |
+| Add the [custom Homebrew repository](docs/INSTALL.md#install-from-homebrew-channel) and select **NM Remote**. | [Download the IPK](https://github.com/araj3539/NM-Remote/releases/download/v0.7.2/local.tv.nmremote_0.7.2_arm.ipk) and follow the [Device Manager instructions](docs/INSTALL.md#install-the-ipk-from-a-computer). |
 
 In **Homebrew Channel → Settings → Repositories → Add repository**, enter the full address below.
 
@@ -35,7 +35,7 @@ https://raw.githubusercontent.com/araj3539/NM-Remote/main/apps.json
 
 ## Made for the remote
 
-**Switch between pointing and buttons.** Hover over a card and press an arrow to continue from that card. The cursor hides immediately. Small movements while scrolling or typing leave focus on the selected item. Move the remote deliberately to point again.
+**Switch between pointing and buttons.** Hover over a card and press an arrow to continue from that card. The cursor hides immediately. When pointing, the highlight follows the card or key under the cursor, even while a row settles. Small movements while scrolling or typing leave focus on the selected item. Move the remote deliberately to point again.
 
 **Find a title across services.** Search combines Netflix, Prime Video and Disney+ results when available. Other providers depend on the service directory. Press Yellow to filter the results without retyping your query.
 

@@ -79,6 +79,17 @@ int main(void){
  assert(col==oldCol&&offset[row]==oldOffset);
  scroll[0]=offset[0]=0;col=0;shelfY=1;draw();
  hoverItem(TITLE,0,2);draw();
+ Hit tile=target(TITLE,0,2);
+ pointer(tile.r.x+tile.r.w+6,tile.r.y+50,0);draw();
+ assert(pointerActive&&!pointing()&&!focused(0,1)&&pixel(51,380)!=WHITE);
+ /* Moving geometry cannot drag an outline away from a stationary cursor. */
+ pointer(tile.r.x+20,tile.r.y+50,0);
+ assert(pointing()&&pointed.b==2);
+ beginRegions();
+ assert(!region(tile.r.x+237,tile.r.y,222,125,TITLE,0,2));
+ region(tile.r.x,tile.r.y,222,125,TITLE,0,3);
+ endRegions();assert(pointing()&&pointed.b==3);
+ draw();hoverItem(TITLE,0,2);draw();
  assert(eq(displayID(),"44")&&pixel(51,380)!=WHITE&&pixel(525,380)==WHITE);
  press(0,485);press(SDLK_RIGHT,0);assert(zone==2&&row==0&&col==3&&!pointing());
  pointer(pointX+1,pointY+1,0);assert(!pointing()&&eq(displayID(),"45"));
@@ -175,6 +186,15 @@ int main(void){
  focus=39;action(OK);SDL_Delay(3);pump();
  for(int i=0;i<500&&searching();i++){SDL_Delay(2);pump();}
  assert(screen==RESULTS&&results.n==3&&eq(resultItem(0)->name,"AB")&&results.hit[0].source==2);shot("../.test/search.bmp");
+ hoverItem(KEYCAP,3,0);
+ /* Sweep through all seven gutters in the first row one pixel at a time.
+    A previous search result must never light up between adjacent keys. */
+ for(int x=53;x<556;x++){
+  pointer(x,270,0);
+  assert(pointerActive&&pointing()&&pointed.mode==KEYCAP&&pointed.a==(x-49)/64);
+ }
+ pointer(580,270,0);draw();
+ assert(!pointing()&&pointerActive&&!focused(0,1)&&pixel(605,214)!=WHITE);
  hoverItem(KEYCAP,3,0);press(SDLK_LEFT,0);assert(screen==KEYS&&focus==2);draw();
  hoverItem(RESULT,1,0);press(SDLK_RIGHT,0);assert(screen==RESULTS&&scol==2);
  action(YELLOW);assert(filter==0&&results.n==1&&eq(resultItem(0)->name,"The Coast"));
@@ -217,6 +237,7 @@ int main(void){
  m=calloc(1,sizeof *m);
  char mixed[]="#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720,CODECS=\"hvc1.1\"\na\n#EXT-X-STREAM-INF:RESOLUTION=1280x720,CODECS=\"avc1.64001F,mp4a.40.2\"\nb\n#EXT-X-STREAM-INF:RESOLUTION=bad\nc";
  assert(master(m,mixed,"https://host/list")&&m->nq==1&&eq(m->video,"https://host/b"));free(m);
+ puts("PASS: pointer-only gaps on Home and Search, moving shelves and keyboard sweep");
  puts("PASS: empty search filter recovery, mixed codecs, malformed dimensions and playlist URL resolution");
  char vtt[]="WEBVTT\r\n\r\n1\r\n00:02:42.458 --> 00:02:43.583 align:center\r\n<i>Hello</i>\r\n&amp; goodbye!\r\n\r\n03:02.001 --> 03:04.000\nTwo\n";
  Captions tcc={0};readVtt(&tcc,vtt);
