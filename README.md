@@ -33,6 +33,8 @@ In **Homebrew Channel → Settings → Repositories → Add repository**, enter 
 https://raw.githubusercontent.com/araj3539/NM-Remote/main/apps.json
 ~~~
 
+If the TV stalls on **Downloading**, use the [temporary local feed](docs/INSTALL.md#use-a-local-feed) to install the same IPK over your home network.
+
 ## Made for the remote
 
 **Switch between pointing and buttons.** Hover over a card and press an arrow to continue from that card. The cursor hides immediately. When pointing, the highlight follows the card or key under the cursor, even while a row settles. Small movements while scrolling or typing leave focus on the selected item. Move the remote deliberately to point again.

@@ -8,7 +8,7 @@ Use **Homebrew Channel** for a TV-only installation or **webOS Dev Manager** to 
 
 - An **LG ARM TV running webOS 4.x** with a working rooted homebrew setup. The reference device is an LG 32LM636BPTB on webOS 4.10.2. Compatibility with other models is unconfirmed.
 - A working [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) installation with package installation available. These steps assume your TV is already configured. They do not require Developer Mode.
-- An internet connection and a correct TV date and time. For a computer installation, both devices need to be on the same trusted network and the computer needs an existing authorized SSH connection to the TV.
+- An internet connection and a correct TV date and time. For either computer method, connect both devices to the same trusted network. Only the Dev Manager method needs an existing authorized SSH connection to the TV.
 - Access to the service and permission to watch the content you select. The app does not provide a subscription.
 
 > [!IMPORTANT]
@@ -28,6 +28,27 @@ Use **Homebrew Channel** for a TV-only installation or **webOS Dev Manager** to 
 5. Wait for installation to finish. Select **Launch** or open **NM Remote** from LG Home.
 
 This feed is maintained in this project. You can leave the default webOS Homebrew repository enabled. The feed supplies a versioned IPK address and its SHA-256 checksum.
+
+> [!TIP]
+> If the feed shows the previous version, wait five minutes and reopen Homebrew Channel. If the package stays on **Downloading**, use the [local feed](#use-a-local-feed) or [Dev Manager](#install-the-ipk-from-a-computer).
+
+## Use a local feed
+
+Use this method if the TV can reach your computer but the Homebrew Channel downloader cannot reach GitHub. It does not need SSH. Use a trusted private network because the local connection uses HTTP.
+
+1. Install Python 3.10 or later on the computer. Save [homebrew.py](https://raw.githubusercontent.com/araj3539/NM-Remote/main/homebrew.py) to an empty folder using **Save link as**. Keep the `.py` extension.
+2. From [the release page](https://github.com/araj3539/NM-Remote/releases/latest), download the ARM IPK and matching `.ipk.sha256` into that folder. Keep the original filenames.
+3. Open a terminal in the folder and run the command below. On macOS or Linux, use `python3` if needed. Match the version in the filename to your download.
+
+   ~~~sh
+   python homebrew.py local.tv.nmremote_0.7.2_arm.ipk
+   ~~~
+
+4. Enter the TV’s local IPv4 address from its network settings. The helper checks the package checksum and displays a temporary repository URL. Leave the terminal open. If a firewall prompt appears, allow access only on your trusted private network.
+5. In **Homebrew Channel → Settings → Repositories**, add the temporary URL. To avoid duplicate entries, remove the online NM Remote feed first if you added it. Return to the catalogue and install **NM Remote**.
+6. Remove the temporary repository from Homebrew Channel settings. Press **Ctrl+C** in the terminal to stop the server. It also stops automatically after ten minutes. The app runs independently afterward.
+
+The helper accepts connections only from the specified TV address and serves the package and feed metadata. It does not serve the rest of the folder. If setup fails, check the IP address and that TCP port 38062 is available on the computer.
 
 ## Install the IPK from a computer
 
