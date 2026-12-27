@@ -1,31 +1,19 @@
 # NM Remote for Android phones
 
-[Download the signed Android 1.0.6 APK](https://github.com/araj3539/NM-Remote/releases/download/android-v1.0.6/NM-Remote-Android-1.0.6.apk) · [Release notes and checksum](https://github.com/araj3539/NM-Remote/releases/tag/android-v1.0.6)
+[Download the signed Android 1.0.4 APK](https://github.com/araj3539/NM-Remote/releases/download/android-v1.0.4/NM-Remote-Android-1.0.4.apk) · [Release notes and checksum](https://github.com/araj3539/NM-Remote/releases/tag/android-v1.0.4)
 
-This independent Android client adapts [araj3539/NM-Remote at 91c17db](https://github.com/araj3539/NM-Remote/tree/91c17db13a052f6047cf94969f507e56590cf277). It has a native touchscreen interface and Media3 player. It needs Android 8.0 or newer, Android System WebView for site access and an internet connection. The package ID is `local.tv.nmremote.phone`.
+This independent Android client adapts [araj3539/NM-Remote at 91c17db](https://github.com/araj3539/NM-Remote/tree/91c17db13a052f6047cf94969f507e56590cf277). It uses the 1.0.4 phone interface and native player with the [netmirror.mov](https://netmirror.mov/) catalogue. Android 8.0 or newer, an up-to-date Android System WebView and internet access are required. The package ID is `local.tv.nmremote.phone`.
 
 ## Install and use
 
 1. Transfer the signed APK to your phone. Open it in Files and select **Install**. If prompted, allow that file manager to install apps for this installation. You can turn that permission off again afterwards.
-2. Open **NM Remote** to go straight to Home. If the connection fails, tap **Try again** on Home. Use the three-dot menu to refresh the catalogue.
-3. Browse Home, Movies or Series. Swipe through a row, tap a title for details, and choose a season and episode when available. Search combines the available providers. Tap a provider to keep only its results.
-4. Tap **Play** for native playback. Tap a playing video to show controls. Drag the seek bar, skip ten seconds, or use playback settings to choose a quality, audio track, subtitle track or subtitle size. Options depend on the stream and phone. Rotate the phone or tap the rotate button. Back returns to the previous screen.
+2. Open **NM Remote** to go straight to Home. Use **⋯ → Refresh** to reload the current section.
+3. Browse Home, Movies or Series, or search by title. Tap a card to see its details and select a season and episode when available. The site controls which titles and editions appear.
+4. Tap **Play**. The app uses Media3 for compatible direct streams. If a watch page only offers an embedded player, it opens inside NM Remote with a **Provider player** label. You may need to tap the provider’s play button. The provider controls quality, captions, advertising and availability. Back exits fullscreen or returns to the app.
+
+The app does not open an external browser. Provider playback has its own controls and does not sync position with the native player. The native controls and progress features below apply to direct streams. Previous versions’ local history remains on the phone, but entries from the previous catalogue are excluded from Continue watching because the new site uses different identifiers.
 
 Only use content you have permission to access. Service availability, supported titles, streaming formats and sign-in rules are outside the app’s control. The APK contains no catalogue, subscription or video files. There is no Android TV launcher or remote-control interface.
-
-## Direct catalogue and playback
-
-The app first tries [net11.cc](https://net11.cc/home) for Home, Movies and Series. Android System WebView renders the page in the background. The app reads the displayed rows, poster IDs and title information into its own interface. This integration is experimental. Site changes, mobile redirects and verification requirements can prevent it from working.
-
-The app never opens a browser tab for browsing or playback. If the site requires verification and the TV service cannot serve the request, **Verify on net11.cc** opens an optional in-app verification screen. You can cancel it. WebView manages its own cookies and site storage. The app does not copy those cookies into the TV client or player.
-
-After you tap **Play**, the app checks the selected title for a direct HTTPS HLS, MP4 or WebM source suitable for Media3. Browser-only sources, protected streams and media requiring browser cookies may be unavailable. The existing TV service can supply the catalogue, other providers, episodes and playback when available. Only playback requests to that service use its shared TV code. If neither source works, the app shows an error and keeps you in the native interface.
-
-## When the catalogue is unavailable
-
-After each successful load, the app saves a copy of that section’s public titles, descriptions and stable artwork links in its private cache for up to seven days. Android may clear this cache. Saved pages appear while the app refreshes. Artwork, details, search and video still need their respective services. On a first launch during an outage there may be no saved titles.
-
-The app retries a temporary catalogue failure once after 20 seconds while the section is open. You can also press **Try again** or **Retry**. A successful refresh automatically replaces the saved titles. GitHub update checks are independent of the catalogue.
 
 ## Home recommendations
 
@@ -87,11 +75,10 @@ The repository variable `ANDROID_SIGNING` must be `github` for publication. Clea
 
 ## Architecture and checks
 
-- `Catalog.java` parses the original catalogue formats, validates IDs, merges provider search results and checks URLs.
-- `Net11.java`, `SiteReader.java` and `assets/catalogue.js` adapt the rendered site. Run `node --test tests/catalogue.test.cjs` in the Android folder for the local page fixtures. The tests use simulated pages. Live site verification and media availability depend on the phone and service.
-- `Service.java` sends bounded HTTPS requests to the service. The app keeps the session token in memory and sends it only to the API. Artwork and media requests use separate clients. The service receives sign-in codes, search terms and selections. Media hosts receive playback requests and the supplied referrer when applicable.
-- `MainActivity.java` and `Ui.java` provide the phone interface, session handling, scrolling rows, provider filters and episode lists. `WatchActivity.java` uses AndroidX Media3 for HLS playback. Device-specific webOS decoder diagnostics and manual subtitle timing offsets are omitted.
-- JUnit and Robolectric tests exercise the catalogue, recommendation ranking, saved progress, gestures and controls, episode handoff, offline retry, search, release selection and download integrity. Media3 tests parse an HLS master playlist and detect video and audio in the repository's local color-bar fixture. The first build downloads test dependencies. Hardware decoding and physical installation are outside the scope of these tests.
+- `Service.java` and `MovPages.java` use Android System WebView to load the site's public pages. `assets/mov.js` reads the rendered rows, search results, details and season controls. Site layout changes can affect these views. The site receives catalogue requests, searches and selections. WebView manages its own site storage.
+- `MainActivity.java` and `Ui.java` provide native navigation. `WatchActivity.java` uses AndroidX Media3. `ProviderActivity.java` is restricted to the site's movie and series watch pages. The app does not read inside third-party frames. Provider streams can require additional actions or be unavailable on some devices.
+- Run `node --test tests/mov.test.cjs` from this folder to check the catalogue script against local fixtures.
+- JUnit and Robolectric tests exercise the catalogue, recommendation ranking, saved progress, gestures and controls, episode handoff, in-app provider playback routing, retry, search, release selection and download integrity. Media3 tests parse an HLS master playlist and detect video and audio in the repository's local color-bar fixture. The first build downloads test dependencies. Hardware decoding and physical installation are outside the scope of these tests.
 - The screenshots in `previews/` are Android UI renders from the tests using fictional titles and placeholder artwork.
 
 ## Credits

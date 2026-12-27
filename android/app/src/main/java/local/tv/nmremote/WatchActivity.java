@@ -242,6 +242,9 @@ public final class WatchActivity extends Activity {
                     if(request!=generation||!started)return;
                     resolving=false;
                     release();
+                    if(Service.watchPage(result.video().url())){
+                        startActivity(ProviderActivity.intent(WatchActivity.this,result));finish();return;
+                    }
                     tracks=null;
                     current=result;
                     if(advance){

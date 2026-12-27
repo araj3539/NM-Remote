@@ -21,16 +21,13 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PhoneTest {
     static volatile boolean offline;
-    static volatile boolean timeout;
-    static final java.util.concurrent.atomic.AtomicInteger homeCalls=new java.util.concurrent.atomic.AtomicInteger();
     static boolean recommendations;
     static volatile int offeredCode;
     static final java.util.concurrent.atomic.AtomicInteger sessions=new java.util.concurrent.atomic.AtomicInteger();
     static class Fixture extends Service {
         @Override Catalog.Page home(int section)throws Exception{
-            homeCalls.incrementAndGet();
-            if(timeout)throw new java.net.SocketTimeoutException();
-            if(!recommendations)return super.home(section);
+            if(offline)throw new IOException();
+            if(!recommendations)return sample();
             List<Catalog.Row> shelves=new ArrayList<>();
             int id=100;
             for(String name:List.of("New discoveries","Documentaries","Adventures","Dramas")){
@@ -40,35 +37,34 @@ public class PhoneTest {
                 Collections.rotate(list,shelves.size());
                 shelves.add(new Catalog.Row(name,list));
             }
-            return new Catalog.Page(super.home(section).featured(),shelves);
+            return new Catalog.Page(sample().featured(),shelves);
         }
-        @Override JSONObject exchange(String r,Map<String,String> headers)throws Exception{
-            if (r.equals("otp.php")){
-                sessions.incrementAndGet();
-                return new JSONObject().put("status","ok").put("usertoken","test");
-            }
-            if (offline) throw new IOException();
-            if(r.equals("main.php"))return new JSONObject("""
-                {"status":"otp","slider":[{"id":"42","title":"The Last Crossing","desc":"A fishing town prepares for the last crossing of the season.","year":"2025","runtime":"1h 42m","hdsd":"HD"},{"id":43,"title":"The Coast","year":"2026"}],
+        Catalog.Page sample()throws Exception{
+            return Catalog.page(new JSONObject("""
+                {"slider":[{"id":"42","title":"The Last Crossing","desc":"A fishing town prepares for the last crossing of the season.","year":"2025","runtime":"1h 42m","hdsd":"HD"},{"id":43,"title":"The Coast","year":"2026"}],
                 "post":[{"cate":"Documentaries","ids":[{"id":"42","t":"The Last Crossing"},{"id":"43","t":"The Coast"},{"id":"44","t":"Evening"}]},
                 {"cate":"New releases","ids":[{"id":"45","t":"Nightfall"},{"id":"46","t":"The Summit"}]}]}
-                """);
-            if(r.startsWith("post.php"))return new JSONObject("""
-                {"status":"ok","title":"The Last Crossing","season":[{"id":"s1","s":"Season 1"},{"id":"s2","s":"Season 2"}],
+                """));
+        }
+        @Override Catalog.Detail details(Catalog.Item item)throws Exception{
+            return Catalog.detail(new JSONObject("""
+                {"title":"The Last Crossing","season":[{"id":"s1","s":"Season 1"},{"id":"s2","s":"Season 2"}],
                 "episodes":[{"id":"a","title":"Homeward"}],"description":"A fishing town prepares for the last crossing of the season."}
-                """);
-            if(r.startsWith("episodes.php"))return new JSONObject("""
-                {"status":"ok","episodes":[{"id":"b","title":"Open water"}]}
-                """);
-            if(r.startsWith("search.php"))return new JSONObject("""
-                {"status":"y","searchResult":[{"id":42,"t":"The Coast"}]}
-                """);
-            if(r.equals("player.php?id=42"))return new JSONObject("""
-                {"status":"ok","video_link":"https://example.invalid/local.m3u8","title":"The Last Crossing"}
-                """);
-            return new JSONObject("{}");
+                """),item);
+        }
+        @Override List<Catalog.Item> episodes(Catalog.Item season){
+            return List.of(new Catalog.Item(0,"b","Open water","","",""));
+        }
+        @Override List<Catalog.Item> find(String query,int provider){
+            return List.of(new Catalog.Item(Catalog.MOV,"42","The Coast","","",""));
+        }
+        @Override Catalog.Video video(Catalog.Item item){
+            sessions.incrementAndGet();
+            return new Catalog.Video(embedded?"https://netmirror.mov/movie/42/?embed=1":
+                "https://example.invalid/local.m3u8","","The Last Crossing");
         }
     }
+    static volatile boolean embedded;
     public static class Phone extends MainActivity {
         @Override Service anonymous(){return new Fixture();}
         @Override UpdateFeed updateFeed(){
@@ -80,48 +76,16 @@ public class PhoneTest {
             };
         }
     }
-    public static class SitePhone extends Phone {
-        @Override Service anonymous(){
-            return new Net11((section,key,play)->{
-                if(key.isEmpty())return Net11Test.rows();
-                JSONObject data=new JSONObject().put("id",key).put("title","Mountain");
-                return play?data.put("source",Net11Test.VIDEO):data.put("description","A sunrise");
-            },Net11Test.offline());
-        }
-    }
-    @Test @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
-    public void siteSelectionLaunchesOnlyMedia3()throws Exception{
-        offline=true;
-        WatchActivity.next=null;
-        ActivityController<SitePhone> phone=Robolectric.buildActivity(SitePhone.class).setup();
-        try{
-            root=phone.get().getWindow().getDecorView();
-            waitFor("Mountain");
-            assertNull(Shadows.shadowOf(phone.get()).getNextStartedActivity());
-            waitFor("Play").performClick();
-            for(int n=0;n<100&&WatchActivity.next==null;n++){
-                Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
-                Thread.sleep(10);
-            }
-            android.content.Intent intent=Shadows.shadowOf(phone.get()).getNextStartedActivity();
-            assertNotNull(intent);
-            assertEquals(WatchActivity.class.getName(),intent.getComponent().getClassName());
-            assertNull(intent.getData());assertNull(intent.getExtras());
-            assertEquals(Net11Test.VIDEO,WatchActivity.next.video().url());
-            assertEquals("42",WatchActivity.next.media().id());
-        }finally{WatchActivity.next=null;phone.pause().stop().destroy();}
-    }
     ActivityController<Phone> controller;
     View root;
     private void start(boolean disconnected){
         offline=disconnected;
-        homeCalls.set(0);
         offeredCode=BuildConfig.VERSION_CODE+1;
         sessions.set(0);
         controller=Robolectric.buildActivity(Phone.class).setup();
         root=controller.get().getWindow().getDecorView();
     }
-    @After public void stop(){recommendations=false;timeout=false;if(controller!=null)controller.pause().stop().destroy();}
+    @After public void stop(){embedded=false;recommendations=false;if(controller!=null)controller.pause().stop().destroy();}
     private View find(View v,String value){
         if(v instanceof TextView t && value.contentEquals(t.getText()))return v;
         if(v.getContentDescription()!=null&&value.contentEquals(v.getContentDescription()))return v;
@@ -222,8 +186,6 @@ public class PhoneTest {
         waitFor("Browse Search").performClick();
         EditText query=(EditText)waitFor("");
         query.setText("The Coast");
-        waitFor("3 results");
-        waitFor("Prime Video").performClick();
         waitFor("1 result");
         assertEquals("The Coast",query.getText().toString());
         capture("search");
@@ -239,57 +201,6 @@ public class PhoneTest {
         waitFor("Try again").performClick();
         waitFor("Documentaries");
         assertEquals(0,sessions.get());
-    }
-
-    @Test public void outageStaysNativeAndRetriesOnce()throws Exception{
-        timeout=true;
-        start(false);
-        waitFor("Try again");
-        waitFor("NetMirror took too long to respond. We’ll retry once shortly.");
-        capture("outage");
-        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
-        assertNull(find(root,"Open NetMirror on the web"));
-        assertNull(find(root,"Verify on net11.cc"));
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21));
-        waitFor("NetMirror took too long to respond.");
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(45));
-        assertEquals(2,homeCalls.get());
-        assertEquals(0,sessions.get());
-    }
-
-    @Test public void savedPagesSurviveRestartAndRecoverAutomatically()throws Exception{
-        start(false);
-        waitFor("Documentaries");
-        controller.pause().stop().destroy();
-        timeout=true;
-        start(false);
-        waitFor("Saved titles · NetMirror took too long to respond.");
-        View banner=(View)waitFor("Retry").getParent();
-        assertNull(find(root,"Web"));
-        waitFor("Documentaries");
-        capture("saved");
-        timeout=false;
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21));
-        for(int i=0;i<100 && banner.isShown();i++){
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
-            Thread.sleep(10);
-        }
-        assertEquals(2,homeCalls.get());
-        assertFalse(banner.isShown());
-        waitFor("Documentaries");
-        assertEquals(0,sessions.get());
-    }
-
-    @Test public void changingSectionCancelsAutomaticRetry()throws Exception{
-        timeout=true;
-        start(false);
-        waitFor("Try again");
-        timeout=false;
-        waitFor("Browse Movies").performClick();
-        waitFor("Documentaries");
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(45));
-        assertEquals(2,homeCalls.get());
-        assertNull(find(root,"Try again"));
     }
 
     @Test public void browsingNeverStartsPlaybackSession()throws Exception{
@@ -327,6 +238,29 @@ public class PhoneTest {
         assertNotNull(find(decor,"The Last Crossing"));
         assertNull(WatchActivity.next);
         player.destroy();
+    }
+
+    @Test public void embeddedPlaybackIsExplicitAndStaysInsideThisApp()throws Exception{
+        embedded=true;
+        start(false);
+        waitFor("Play").performClick();
+        android.content.Intent intent=null;
+        for(int n=0;n<100&&intent==null;n++){
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(30));
+            intent=Shadows.shadowOf(controller.get()).getNextStartedActivity();
+            Thread.sleep(10);
+        }
+        assertNotNull(intent);
+        assertEquals(ProviderActivity.class.getName(),intent.getComponent().getClassName());
+        assertEquals("https://netmirror.mov/movie/42/?embed=1",intent.getStringExtra("watch"));
+        assertNull(intent.getData());assertNull(intent.getAction());
+        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
+        ActivityController<ProviderActivity> provider=Robolectric.buildActivity(ProviderActivity.class,intent).create();
+        try{
+            assertNotNull(find(provider.get().getWindow().getDecorView(),"Provider player"));
+            assertNotNull(find(provider.get().getWindow().getDecorView(),"Go back"));
+            assertNull(Shadows.shadowOf(provider.get()).getNextStartedActivity());
+        }finally{provider.destroy();}
     }
 
     @Test public void progressAndFeedbackStayOnDeviceAndCanBeReset()throws Exception{

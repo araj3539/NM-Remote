@@ -19,19 +19,14 @@ public class MainActivity extends Activity {
     private final ExecutorService pool=Executors.newFixedThreadPool(6);
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Map<Integer,Page> pages=new HashMap<>();
-    private final Set<Integer> stale=new HashSet<>();
-    private CatalogueCache cache;
-    private LinearLayout serviceBar;
-    private int catalogueRequest;
-    private boolean retryOnReturn;
-    private SiteReader site;
     private Ui u;
     private Service api;
     private FrameLayout root,content,overlay;
     private int section=-1, epoch, attempt, seasonRequest;
-    private List<Integer> providers=Arrays.asList(0,1,2);
+    private List<Integer> providers=Collections.singletonList(MOV);
+    private MovPages source;
+    private Future<?> catalogue,searchTask,detailTask,videoTask,episodesTask;
     private AlertDialog pending;
-    private Future<?> pendingVideo;
     private boolean inFront;
     private Playback waiting;
     private Viewing viewing;
@@ -40,10 +35,7 @@ public class MainActivity extends Activity {
     private AppUpdates updates;
     private TextView updateButton;
 
-    Service anonymous(){
-        site=new SiteReader(this);
-        return new Net11(site,new Service());
-    }
+    Service anonymous(){source=new MovPages(this);return new Service(source);}
     UpdateFeed updateFeed(){ return new UpdateFeed(); }
 
     @Override protected void onCreate(Bundle state) {
@@ -56,7 +48,6 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (Build.VERSION.SDK_INT>=33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
         viewing=new Viewing(this);
-        cache=new CatalogueCache(getCacheDir());
         api=anonymous();
         updates=new AppUpdates(this,updateFeed(),available->{
             if(updateButton!=null)updateButton.setVisibility(available?View.VISIBLE:View.GONE);
@@ -74,17 +65,19 @@ public class MainActivity extends Activity {
             } catch(Exception e) {
                 handler.post(()->{
                     if(key!=epoch)return;
-                    fail.accept(Service.message(e));
+                    fail.accept(e instanceof Service.Notice ? e.getMessage() :
+                        e instanceof IllegalArgumentException ? "This title has no compatible video." :
+                        "NetMirror couldn’t load this request. Please try again.");
                 });
             }
         });
     }
 
     private void clear() {
-        epoch++; attempt++; seasonRequest++; catalogueRequest++;
-        retryOnReturn=false;
+        epoch++; attempt++; seasonRequest++;
+        for(Future<?> operation:new Future<?>[]{catalogue,searchTask,detailTask,videoTask,episodesTask})
+            if(operation!=null)operation.cancel(true);
         waiting=null;
-        if(pendingVideo!=null){pendingVideo.cancel(true);pendingVideo=null;}
         if(pending!=null){ pending.dismiss(); pending=null; }
         handler.removeCallbacksAndMessages(null);
         root.removeAllViews();
@@ -114,9 +107,6 @@ public class MainActivity extends Activity {
         bar.addView(updateButton,W,W);
         bar.addView(u.control(R.drawable.ic_more,"Options",this::options),u.d(48),u.d(48));
         screen.addView(bar,M,u.d(60));
-        serviceBar=u.stack(true);u.pad(serviceBar,14,4);
-        serviceBar.setBackgroundColor(PLATE);serviceBar.setVisibility(View.GONE);
-        screen.addView(serviceBar,M,W);
         content=new FrameLayout(this); u.flex(screen,content);
         LinearLayout nav=u.stack(true);
         nav.setBackgroundColor(0xff101420);
@@ -135,117 +125,22 @@ public class MainActivity extends Activity {
         }
         screen.addView(nav,M,W);
         if(index==3)search();
-        else{
-            if(pages.containsKey(index))browse(pages.get(index));
-            else spin(content);
-            if(!pages.containsKey(index)||stale.contains(index))refreshCatalogue(true);
+        else if(pages.containsKey(index))browse(pages.get(index));
+        else {
+            spin(content);
+            Service s=api;
+            catalogue=load(()->s.home(index),p->{pages.put(index,p);browse(p);},error->failure(content,error,()->tab(index)));
         }
-    }
-
-    private boolean needsVerification(){
-        return site!=null && api instanceof Net11 net && net.requiresVerification();
-    }
-    private void verify(){
-        if(site==null)return;
-        try{site.verify(this,()->{
-            if(isDestroyed()||isFinishing())return;
-            stale.add(0);tab(0);
-        });}
-        catch(RuntimeException unavailable){
-            Toast.makeText(this,"Android System WebView is unavailable.",Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void banner(String message,boolean retry){
-        serviceBar.removeAllViews();
-        u.flex(serviceBar,u.label(message,13,WHITE,false));
-        if(retry)serviceBar.addView(u.button("Retry",0,true,()->refreshCatalogue(true)));
-        if(retry&&needsVerification())serviceBar.addView(u.button("Verify",0,false,this::verify));
-        serviceBar.setVisibility(View.VISIBLE);
-    }
-
-    private void outage(String message,boolean checking){
-        content.removeAllViews();
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        content.addView(scroll,M,M);
-        LinearLayout box=u.stack(false);u.pad(box,26,20);box.setGravity(Gravity.CENTER);
-        scroll.addView(box,M,W);
-        box.addView(u.icon(R.drawable.ic_brand,PINK),u.d(46),u.d(46));
-        u.space(box,20);
-        TextView heading=u.label(checking?"Loading catalogue…":"Catalogue unavailable",23,WHITE,true);
-        heading.setGravity(Gravity.CENTER);box.addView(heading);
-        u.space(box,10);
-        TextView info=u.label(message,15,DIM,false);info.setGravity(Gravity.CENTER);box.addView(info);
-        u.space(box,24);
-        if(!checking&&needsVerification()){
-            box.addView(u.button("Verify on net11.cc",0,true,this::verify),M,W);
-            u.space(box,10);
-        }
-        if(!checking)box.addView(u.button("Try again",0,!needsVerification(),()->refreshCatalogue(true)),M,W);
-        else box.addView(new ProgressBar(this),u.d(32),u.d(32));
-    }
-
-    // Keep the saved catalogue visible while refreshing. Ignore late results after switching tabs.
-    private void refreshCatalogue(boolean allowRetry){
-        int index=section, request=++catalogueRequest;
-        retryOnReturn=false;
-        if(pages.containsKey(index))banner("Refreshing saved catalogue…",false);
-        else{
-            if(content.getChildAt(0) instanceof ScrollView)outage("Requesting the latest titles.",true);
-            handler.postDelayed(()->{
-                if(request==catalogueRequest&&!pages.containsKey(index))
-                    outage("Waiting for NetMirror to return the latest titles.",true);
-            },2500);
-        }
-        boolean readCache=!pages.containsKey(index);
-        pool.execute(()->{
-            if(readCache){
-                Page saved=cache.read(index);
-                if(saved!=null)handler.post(()->{
-                    if(request!=catalogueRequest)return;
-                    pages.put(index,saved);stale.add(index);
-                    banner("Refreshing saved catalogue…",false);
-                    browse(saved);
-                });
-            }
-            try{
-                Page page=api.home(index);
-                cache.save(index,page);
-                handler.post(()->{
-                    if(request!=catalogueRequest)return;
-                    catalogueRequest++;
-                    serviceBar.setVisibility(View.GONE);
-                    stale.remove(index);pages.put(index,page);
-                    browse(page);
-                });
-            }catch(Exception e){
-                handler.post(()->{
-                    if(request!=catalogueRequest)return;
-                    int failed=++catalogueRequest;
-                    boolean retry=allowRetry&&Service.temporary(e);
-                    String message=Service.message(e);
-                    if(pages.containsKey(index)){
-                        stale.add(index);
-                        banner("Saved titles · "+message,true);
-                    }else outage(message+(retry?" We’ll retry once shortly.":""),false);
-                    if(retry)handler.postDelayed(()->{
-                        if(failed!=catalogueRequest||overlay!=null)return;
-                        if(inFront)refreshCatalogue(false);
-                        else retryOnReturn=true;
-                    },20000);
-                });
-            }
-        });
     }
 
     private void options() {
         new AlertDialog.Builder(this).setTitle("NM Remote")
             .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote"},(dialog,i)->{
-                if(i==0){if(section==3)tab(section);else refreshCatalogue(true);}
+                if(i==0){pages.remove(section);tab(section);}
                 if(i==1)updates.check(true);
                 if(i==2)resetViewing();
                 if(i==3)new AlertDialog.Builder(this).setTitle("NM Remote for Android")
-                    .setMessage("Version "+BuildConfig.VERSION_NAME+"\n\nIndependent phone client. Only play content you are authorized to access.\n\nThe catalogue uses net11.cc and the TV service. NetMirror receives searches and playback requests. Site data stays in Android System WebView. GitHub hosts updates.")
+                    .setMessage("Version "+BuildConfig.VERSION_NAME+"\n\nIndependent client based on araj3539/NM-Remote. Only play content you are authorized to access.\n\nThe catalogue and search use netmirror.mov. Embedded videos use the provider’s controls and site storage inside the app. GitHub hosts updates.")
                     .setPositiveButton("Close",null).show();
             }).show();
     }
@@ -284,10 +179,6 @@ public class MainActivity extends Activity {
         LinearLayout box=u.stack(false);u.pad(box,28,18);box.setGravity(Gravity.CENTER);
         TextView t=u.label(error,16,DIM,false); t.setGravity(Gravity.CENTER);box.addView(t);
         u.space(box,16);box.addView(u.button("Try again",0,true,retry));
-        if(parent!=content&&needsVerification()){
-            u.space(box,10);
-            box.addView(u.button("Verify on net11.cc",0,false,this::verify));
-        }
         u.layer(parent,box,M,W,Gravity.CENTER);
     }
     private RecyclerView list(boolean horizontal) {
@@ -303,8 +194,10 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         RecyclerView feed=list(false);
         content.addView(feed,M,M);
+        List<Viewing.Mark> progress=viewing.unfinished();
+        if(source!=null)progress.removeIf(mark->mark.media().provider()!=MOV);
         Discovery.Home home=section==0?Discovery.arrange(page,viewing.recent,viewing.liked,viewing.hidden,
-            viewing.unfinished(),rotation):new Discovery.Home(page.featured(),page.shelves(),null,null);
+            progress,rotation):new Discovery.Home(page.featured(),page.shelves(),null,null);
         int offset=home.featured().isEmpty()?0:1;
         if(offset==0&&home.rows().isEmpty()){
             failure(content,"No titles left on Home. Use the menu to reset your recommendations.",this::resetViewing);
@@ -361,7 +254,7 @@ public class MainActivity extends Activity {
         TextView description=u.label(item.summary(),14,DIM,false);description.setMaxLines(2);
         description.setVisibility(item.summary().isEmpty()?View.GONE:View.VISIBLE);
         box.addView(description);
-        if(!stale.contains(section)&&(item.title().isEmpty()||item.meta().isEmpty())){
+        if(item.provider()!=MOV&&(item.title().isEmpty()||item.meta().isEmpty())){
             Service s=api;
             load(()->s.details(item),detail->{
                 if(hero.getTag()!=item)return;
@@ -457,7 +350,7 @@ public class MainActivity extends Activity {
         LinearLayout filters=u.stack(true);u.pad(filters,12,5);
         HorizontalScrollView scroll=new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);scroll.addView(filters,W,W);screen.addView(scroll,M,W);
-        TextView status=u.label("Search across your available services.",14,DIM,false);
+        TextView status=u.label("Search movies and series on NetMirror.",14,DIM,false);
         u.pad(status,18,9);screen.addView(status,M,W);
         RecyclerView grid=list(false);grid.setLayoutManager(new GridLayoutManager(this,2));
         u.pad(grid,13,6);u.flex(screen,grid);
@@ -468,6 +361,7 @@ public class MainActivity extends Activity {
             Runnable delayed;
             void chips() {
                 filters.removeAllViews();
+                scroll.setVisibility(providers.size()==1?View.GONE:View.VISIBLE);
                 List<Integer> choices=new ArrayList<>(providers);choices.add(0,-1);
                 for(int p:choices) {
                     TextView chip=u.button(p<0?"All":NAMES[p],0,p==filter,()->{filter=p;chips();show();});
@@ -479,12 +373,13 @@ public class MainActivity extends Activity {
                 List<Item> result=merge(feeds,filter,query);
                 grid.setAdapter(new Cards(result,true));
                 grid.scrollToPosition(0);
-                status.setText(query.isEmpty()?"Search across your available services.":
-                    remaining>0?"Searching…":failed>0?"Some services didn’t respond. Tap to retry.":
+                status.setText(query.isEmpty()?"Search movies and series on NetMirror.":
+                    remaining>0?"Searching…":failed>0?"NetMirror didn’t respond. Tap to retry.":
                     result.isEmpty()?"No matches. Try another title.":result.size()+(result.size()==1?" result":" results"));
             }
             void run(boolean now) {
                 if(delayed!=null)handler.removeCallbacks(delayed);
+                if(searchTask!=null)searchTask.cancel(true);
                 int request=++seq;
                 query=q.getText().toString().trim();
                 String term=query;
@@ -496,7 +391,7 @@ public class MainActivity extends Activity {
                 if(term.isEmpty())return;
                 Service s=api;
                 delayed=()->{
-                    for(int p:sources)load(()->s.find(term,p),list->{
+                    for(int p:sources)searchTask=load(()->s.find(term,p),list->{
                         if(seq==request){feeds.set(p,list);remaining--;show();}
                     },error->{if(seq==request){failed++;remaining--;show();}});
                 };
@@ -528,7 +423,7 @@ public class MainActivity extends Activity {
         panel.addView(close,lp);
         spin(body);
         Service s=api;
-        load(()->s.details(item),detail->{
+        detailTask=load(()->s.details(item),detail->{
             if(overlay!=panel)return;
             body.removeAllViews();
             ScrollView scroll=new ScrollView(this);body.addView(scroll,M,M);
@@ -583,7 +478,8 @@ public class MainActivity extends Activity {
                     if(!data.isEmpty()){render(data);return;}
                     episodes.addView(new ProgressBar(MainActivity.this),u.d(40),u.d(40));
                     Item season=detail.seasons().get(index);
-                    load(()->s.episodes(season),list->{
+                    if(episodesTask!=null)episodesTask.cancel(true);
+                    episodesTask=load(()->s.episodes(season),list->{
                         if(request!=seasonRequest)return;
                         if(list.isEmpty())error(index,"No episodes available.");else render(list);
                     },message->{if(request==seasonRequest)error(index,message);});
@@ -618,42 +514,42 @@ public class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setMessage("Opening video…")
             .setNegativeButton("Cancel",(d,i)->d.cancel()).create();
         pending=dialog;
-        dialog.setOnCancelListener(d->{
-            if(request!=attempt)return;
-            attempt++;pending=null;
-            if(pendingVideo!=null){pendingVideo.cancel(true);pendingVideo=null;}
-        });
+        dialog.setOnCancelListener(d->{if(request==attempt){attempt++;pending=null;if(videoTask!=null)videoTask.cancel(true);}});
         dialog.show();
         Service s=api;
-        pendingVideo=load(()->s.video(item),video->{
+        videoTask=load(()->s.video(item),video->{
             if(attempt!=request)return;
-            dialog.dismiss();pending=null;pendingVideo=null;
+            dialog.dismiss();pending=null;
             Playback playback=new Playback(video,item,parent,season,s);
             if(inFront)open(playback);else waiting=playback;
         },error->{
             if(attempt!=request)return;
-            dialog.dismiss();pending=null;pendingVideo=null;
-            AlertDialog.Builder failure=new AlertDialog.Builder(this).setTitle("Playback unavailable").setMessage(error)
-              .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item,parent,season));
-            if(needsVerification())failure.setNeutralButton("Verify",(d,i)->verify());
-            failure.show();
+            dialog.dismiss();pending=null;
+            new AlertDialog.Builder(this).setTitle("Playback unavailable").setMessage(error)
+              .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item,parent,season)).show();
         });
     }
 
     @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
     private void open(Playback v) {
+        if(Service.watchPage(v.video().url())){
+            startActivity(ProviderActivity.intent(this,v));return;
+        }
         refreshOnReturn=true;
         WatchActivity.next=v;
         startActivity(new Intent(this,WatchActivity.class));
     }
     private void goBack() {
-        if(overlay!=null){seasonRequest++;root.removeView(overlay);overlay=null;}
+        if(overlay!=null){
+            if(detailTask!=null)detailTask.cancel(true);
+            if(episodesTask!=null)episodesTask.cancel(true);
+            seasonRequest++;root.removeView(overlay);overlay=null;
+        }
         else if(section>0)tab(0);
         else finish();
     }
     @Override public void onBackPressed(){goBack();}
     @Override protected void onResume(){super.onResume();inFront=true;updates.resume();
-        if(retryOnReturn)refreshCatalogue(false);
         if(refreshOnReturn){
             refreshOnReturn=false;
             viewing=new Viewing(this);
@@ -661,5 +557,5 @@ public class MainActivity extends Activity {
         }
         if(waiting!=null){open(waiting);waiting=null;}}
     @Override protected void onPause(){inFront=false;super.onPause();}
-    @Override protected void onDestroy(){updates.close();clear();pool.shutdownNow();if(site!=null)site.close();u.close();super.onDestroy();}
+    @Override protected void onDestroy(){updates.close();clear();pool.shutdownNow();if(source!=null)source.close();u.close();super.onDestroy();}
 }

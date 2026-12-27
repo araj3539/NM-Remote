@@ -6,8 +6,10 @@ import java.net.URI;
 import java.util.*;
 
 final class Catalog {
-    static final String[] CODES = {"nf", "pv", "hs", "lg", "hianime"};
-    static final String[] NAMES = {"Netflix", "Prime Video", "Disney+", "Lionsgate Play", "HiAnime"};
+    // Keep old indices stable so saved preferences never refer to an unrelated title.
+    static final int MOV=5;
+    static final String[] CODES = {"nf", "pv", "hs", "lg", "hianime", "mov"};
+    static final String[] NAMES = {"Netflix", "Prime Video", "Disney+", "Lionsgate Play", "HiAnime", "NetMirror"};
     static final String[] PAGES = {"all", "movie", "show"};
     record Item(int provider, String id, String title, String art, String meta, String summary) {}
     record Row(String title, List<Item> items) {}
@@ -42,6 +44,15 @@ final class Catalog {
             URI uri = URI.create(url);
             return uri.getHost() != null && uri.getUserInfo() == null && uri.getFragment() == null;
         } catch (IllegalArgumentException e) { return false; }
+    }
+
+    static String movArt(String url){
+        if(!secure(url))return "";
+        URI u=URI.create(url);
+        String host=u.getHost().toLowerCase(Locale.ROOT);
+        if(u.getPort()!=-1)return "";
+        return host.equals("netmirror.mov")||host.equals("m.media-amazon.com")||
+            host.equals("image.tmdb.org")||host.matches("p[a-z]+[.]aoneroom[.]com")?url:"";
     }
 
     static String image(String pattern, String id) {
