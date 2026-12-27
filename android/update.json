@@ -1,7 +1,8 @@
 {
-  "versionCode": 3,
-  "versionName": "1.0.2",
+  "versionCode": 4,
+  "versionName": "1.0.3",
   "size": 4613202,
-  "sha256": "ac4d5495a25930c9ce3070fd03a09589a0e20b6eda0a2aaa531b2336983f8ec1",
-  "notes": "Check for updates from the three-dot menu and download verified Android releases without leaving NM Remote. Home still opens directly."
+  "sha256": "927cd220f9aea62070ba19297c6cdd3019aacd659ffc168670c0ccd3a7b5442f",
+  "notes": "Enable automatic Android releases and make update checks available through the existing app menu",
+  "sourceCommit": "8605132683391ec235fc0b3a3d96145ca61a127a"
 }
