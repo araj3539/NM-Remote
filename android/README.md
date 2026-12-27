@@ -1,6 +1,6 @@
 # NM Remote for Android phones
 
-[Download the signed Android 1.0.4 APK](https://github.com/araj3539/NM-Remote/releases/download/android-v1.0.4/NM-Remote-Android-1.0.4.apk) · [Release notes and checksum](https://github.com/araj3539/NM-Remote/releases/tag/android-v1.0.4)
+[Download the signed Android 1.0.7 APK](https://github.com/araj3539/NM-Remote/releases/download/android-v1.0.7/NM-Remote-Android-1.0.7.apk) · [Release notes and checksum](https://github.com/araj3539/NM-Remote/releases/tag/android-v1.0.7)
 
 This independent Android client adapts [araj3539/NM-Remote at 91c17db](https://github.com/araj3539/NM-Remote/tree/91c17db13a052f6047cf94969f507e56590cf277). It uses the 1.0.4 phone interface and native player with the [netmirror.mov](https://netmirror.mov/) catalogue. Android 8.0 or newer, an up-to-date Android System WebView and internet access are required. The package ID is `local.tv.nmremote.phone`.
 

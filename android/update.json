@@ -1,8 +1,8 @@
 {
-  "versionCode": 7,
-  "versionName": "1.0.6",
-  "size": 4654731,
-  "sha256": "b4ef7676f32486fa3669477a033c26282988c65a5c71231a2333d5a92455fa8b",
-  "notes": "Try net11.cc for native browsing and compatible videos, remove browser fallback",
-  "sourceCommit": "a5297090a47287d09bc0607b4c9ccb254acfe9eb"
+  "versionCode": 8,
+  "versionName": "1.0.7",
+  "size": 4650629,
+  "sha256": "dcded8fc44fe09fe8043964910074461856aa8f6a44e3ea440b5131ff2048c78",
+  "notes": "Restore the 1.0.4 phone layout and use netmirror.mov for browsing and in-app playback",
+  "sourceCommit": "6eb61cb2fb939021a39fd5ef48d94e48e90c5a77"
 }
