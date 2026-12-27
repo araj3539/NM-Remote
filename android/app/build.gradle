@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 
+def published = new groovy.json.JsonSlurper().parse(rootProject.file('update.json'))
+
 android {
     namespace 'local.tv.nmremote'
     compileSdk 35
@@ -7,8 +9,8 @@ android {
         applicationId 'local.tv.nmremote.phone'
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '1.0.2'
+        versionCode providers.gradleProperty('phoneVersionCode').getOrElse(published.versionCode.toString()).toInteger()
+        versionName providers.gradleProperty('phoneVersionName').getOrElse(published.versionName.toString())
     }
     buildFeatures { buildConfig true }
     compileOptions {

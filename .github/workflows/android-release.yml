@@ -1,0 +1,112 @@
+name: Android phone release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/app/src/main/**'
+      - 'android/app/build.gradle'
+      - 'android/build.gradle'
+      - 'android/settings.gradle'
+      - 'android/gradle.properties'
+      - 'android/gradle/**'
+      - 'android/gradlew'
+      - 'android/gradlew.bat'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: android-phone-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      code: ${{ steps.plan.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        name: Compute the next Android version
+        run: python3 android/release.py plan
+      - if: steps.plan.outputs.version
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install missing SDK components
+        if: steps.plan.outputs.version
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+      - name: Run unit tests, Android lint and build
+        if: steps.plan.outputs.version
+        working-directory: android
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          ./gradlew --no-daemon --console=plain -PphoneVersionName="$VERSION" -PphoneVersionCode="$CODE" \
+            testDebugUnitTest lintDebug assembleRelease
+      - name: Save tested unsigned APK
+        if: steps.plan.outputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned-${{ steps.plan.outputs.version }}-${{ steps.plan.outputs.code }}
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.version && vars.ANDROID_SIGNING == 'github'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      CODE: ${{ needs.build.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned-${{ needs.build.outputs.version }}-${{ needs.build.outputs.code }}
+          path: ${{ runner.temp }}/phone
+      - name: Install missing signing tools
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          fi
+      - name: Sign with the existing phone key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/phone-key.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          unset KEYSTORE
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          unsigned="$RUNNER_TEMP/phone/app-release-unsigned.apk"
+          "$tools/zipalign" -c 4 "$unsigned"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias nmphone \
+            --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD --v4-signing-enabled false \
+            --out "$RUNNER_TEMP/NM-Remote-Android-$VERSION.apk" "$unsigned"
+      - name: Verify signature, publish APK, check download and update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 android/release.py publish "$RUNNER_TEMP/NM-Remote-Android-$VERSION.apk" "$VERSION" "$CODE"
