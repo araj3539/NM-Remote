@@ -3,11 +3,13 @@ package local.tv.nmremote;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.net.Uri;
 import android.text.*;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import androidx.core.view.WindowCompat;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.recyclerview.widget.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -19,6 +21,13 @@ public class MainActivity extends Activity {
     private final ExecutorService pool=Executors.newFixedThreadPool(6);
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Map<Integer,Page> pages=new HashMap<>();
+    private final Set<Integer> stale=new HashSet<>();
+    private CatalogueCache cache;
+    private LinearLayout serviceBar;
+    private int catalogueRequest;
+    private boolean retryOnReturn;
+    private static final String WEB_HOME="https://net11.cc/home";
+    private static final String WEB_DIRECTORY="https://netmirror.gg/";
     private Ui u;
     private Service api;
     private FrameLayout root,content,overlay;
@@ -46,6 +55,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (Build.VERSION.SDK_INT>=33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
         viewing=new Viewing(this);
+        cache=new CatalogueCache(getCacheDir());
         api=anonymous();
         updates=new AppUpdates(this,updateFeed(),available->{
             if(updateButton!=null)updateButton.setVisibility(available?View.VISIBLE:View.GONE);
@@ -63,16 +73,15 @@ public class MainActivity extends Activity {
             } catch(Exception e) {
                 handler.post(()->{
                     if(key!=epoch)return;
-                    fail.accept(e instanceof Service.Notice ? e.getMessage() :
-                        e instanceof IllegalArgumentException ? "This title has no compatible video." :
-                        "Couldn’t reach the service. Check your connection and try again.");
+                    fail.accept(Service.message(e));
                 });
             }
         });
     }
 
     private void clear() {
-        epoch++; attempt++; seasonRequest++;
+        epoch++; attempt++; seasonRequest++; catalogueRequest++;
+        retryOnReturn=false;
         waiting=null;
         if(pending!=null){ pending.dismiss(); pending=null; }
         handler.removeCallbacksAndMessages(null);
@@ -103,6 +112,9 @@ public class MainActivity extends Activity {
         bar.addView(updateButton,W,W);
         bar.addView(u.control(R.drawable.ic_more,"Options",this::options),u.d(48),u.d(48));
         screen.addView(bar,M,u.d(60));
+        serviceBar=u.stack(true);u.pad(serviceBar,14,4);
+        serviceBar.setBackgroundColor(PLATE);serviceBar.setVisibility(View.GONE);
+        screen.addView(serviceBar,M,W);
         content=new FrameLayout(this); u.flex(screen,content);
         LinearLayout nav=u.stack(true);
         nav.setBackgroundColor(0xff101420);
@@ -121,23 +133,120 @@ public class MainActivity extends Activity {
         }
         screen.addView(nav,M,W);
         if(index==3)search();
-        else if(pages.containsKey(index))browse(pages.get(index));
-        else {
-            spin(content);
-            Service s=api;
-            load(()->s.home(index),p->{pages.put(index,p);browse(p);},error->failure(content,error,()->tab(index)));
+        else{
+            if(pages.containsKey(index))browse(pages.get(index));
+            else spin(content);
+            if(!pages.containsKey(index)||stale.contains(index))refreshCatalogue(true);
         }
+    }
+
+    private void openWeb(String url){
+        try{
+            new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this,Uri.parse(url));
+        }catch(ActivityNotFoundException|SecurityException e){
+            Toast.makeText(this,"Open "+url+" in a browser.",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void banner(String message,boolean retry){
+        serviceBar.removeAllViews();
+        u.flex(serviceBar,u.label(message,13,WHITE,false));
+        if(retry)serviceBar.addView(u.button("Retry",0,false,()->refreshCatalogue(true)));
+        TextView web=u.button("Web",0,true,()->openWeb(WEB_HOME));
+        web.setContentDescription("Open NetMirror on the web");
+        serviceBar.addView(web);
+        serviceBar.setVisibility(View.VISIBLE);
+    }
+
+    private void outage(String message,boolean checking){
+        content.removeAllViews();
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+        content.addView(scroll,M,M);
+        LinearLayout box=u.stack(false);u.pad(box,26,20);box.setGravity(Gravity.CENTER);
+        scroll.addView(box,M,W);
+        box.addView(u.icon(R.drawable.ic_brand,PINK),u.d(46),u.d(46));
+        u.space(box,20);
+        TextView heading=u.label(checking?"Loading catalogue…":"Catalogue unavailable",23,WHITE,true);
+        heading.setGravity(Gravity.CENTER);box.addView(heading);
+        u.space(box,10);
+        TextView info=u.label(message,15,DIM,false);info.setGravity(Gravity.CENTER);box.addView(info);
+        u.space(box,24);
+        box.addView(u.button("Open NetMirror on the web",0,true,()->openWeb(WEB_HOME)),M,W);
+        u.space(box,10);
+        if(!checking)box.addView(u.button("Try again",0,false,()->refreshCatalogue(true)),M,W);
+        else box.addView(new ProgressBar(this),u.d(32),u.d(32));
+        u.space(box,16);
+        TextView note=u.label("net11.cc may ask you to sign in. If the address changes, use NetMirror’s main site.",13,DIM,false);
+        note.setGravity(Gravity.CENTER);box.addView(note);
+        TextView directory=u.button("Find latest link",0,false,()->openWeb(WEB_DIRECTORY));
+        directory.setBackgroundColor(BG);directory.setTextColor(PINK);box.addView(directory);
+    }
+
+    // Keep the saved catalogue visible while refreshing. Ignore late results after switching tabs.
+    private void refreshCatalogue(boolean allowRetry){
+        int index=section, request=++catalogueRequest;
+        retryOnReturn=false;
+        if(pages.containsKey(index))banner("Refreshing saved catalogue…",false);
+        else{
+            if(content.getChildAt(0) instanceof ScrollView)outage("Requesting the latest titles.",true);
+            handler.postDelayed(()->{
+                if(request==catalogueRequest&&!pages.containsKey(index))
+                    outage("NetMirror is slow to respond. You can use the website while we wait.",true);
+            },2500);
+        }
+        boolean readCache=!pages.containsKey(index);
+        pool.execute(()->{
+            if(readCache){
+                Page saved=cache.read(index);
+                if(saved!=null)handler.post(()->{
+                    if(request!=catalogueRequest)return;
+                    pages.put(index,saved);stale.add(index);
+                    banner("Refreshing saved catalogue…",false);
+                    browse(saved);
+                });
+            }
+            try{
+                Page page=api.home(index);
+                cache.save(index,page);
+                handler.post(()->{
+                    if(request!=catalogueRequest)return;
+                    catalogueRequest++;
+                    serviceBar.setVisibility(View.GONE);
+                    stale.remove(index);pages.put(index,page);
+                    browse(page);
+                });
+            }catch(Exception e){
+                handler.post(()->{
+                    if(request!=catalogueRequest)return;
+                    int failed=++catalogueRequest;
+                    boolean retry=allowRetry&&Service.temporary(e);
+                    String message=Service.message(e);
+                    if(pages.containsKey(index)){
+                        stale.add(index);
+                        banner("Saved titles · "+message,true);
+                    }else outage(message+(retry?" We’ll retry once shortly.":""),false);
+                    if(retry)handler.postDelayed(()->{
+                        if(failed!=catalogueRequest||overlay!=null)return;
+                        if(inFront)refreshCatalogue(false);
+                        else retryOnReturn=true;
+                    },20000);
+                });
+            }
+        });
     }
 
     private void options() {
         new AlertDialog.Builder(this).setTitle("NM Remote")
-            .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote"},(dialog,i)->{
-                if(i==0){pages.remove(section);tab(section);}
+            .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote",
+                "Open NetMirror on the web","Find latest link"},(dialog,i)->{
+                if(i==0){if(section==3)tab(section);else refreshCatalogue(true);}
                 if(i==1)updates.check(true);
                 if(i==2)resetViewing();
                 if(i==3)new AlertDialog.Builder(this).setTitle("NM Remote for Android")
                     .setMessage("Version "+BuildConfig.VERSION_NAME+"\n\nIndependent client based on araj3539/NM-Remote. Only play content you are authorized to access.\n\nBrowsing opens without a login. NetMirror receives searches and playback requests. Playback sessions stay in memory. GitHub hosts update checks and downloads.")
                     .setPositiveButton("Close",null).show();
+                if(i==4)openWeb(WEB_HOME);
+                if(i==5)openWeb(WEB_DIRECTORY);
             }).show();
     }
 
@@ -175,6 +284,10 @@ public class MainActivity extends Activity {
         LinearLayout box=u.stack(false);u.pad(box,28,18);box.setGravity(Gravity.CENTER);
         TextView t=u.label(error,16,DIM,false); t.setGravity(Gravity.CENTER);box.addView(t);
         u.space(box,16);box.addView(u.button("Try again",0,true,retry));
+        if(parent!=content){
+            u.space(box,10);
+            box.addView(u.button("Open NetMirror on the web",0,false,()->openWeb(WEB_HOME)));
+        }
         u.layer(parent,box,M,W,Gravity.CENTER);
     }
     private RecyclerView list(boolean horizontal) {
@@ -248,7 +361,7 @@ public class MainActivity extends Activity {
         TextView description=u.label(item.summary(),14,DIM,false);description.setMaxLines(2);
         description.setVisibility(item.summary().isEmpty()?View.GONE:View.VISIBLE);
         box.addView(description);
-        if(item.title().isEmpty()||item.meta().isEmpty()){
+        if(!stale.contains(section)&&(item.title().isEmpty()||item.meta().isEmpty())){
             Service s=api;
             load(()->s.details(item),detail->{
                 if(hero.getTag()!=item)return;
@@ -517,6 +630,7 @@ public class MainActivity extends Activity {
             if(attempt!=request)return;
             dialog.dismiss();pending=null;
             new AlertDialog.Builder(this).setTitle("Playback unavailable").setMessage(error)
+              .setNeutralButton("Open web",(d,i)->openWeb(WEB_HOME))
               .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item,parent,season)).show();
         });
     }
@@ -534,6 +648,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){goBack();}
     @Override protected void onResume(){super.onResume();inFront=true;updates.resume();
+        if(retryOnReturn)refreshCatalogue(false);
         if(refreshOnReturn){
             refreshOnReturn=false;
             viewing=new Viewing(this);

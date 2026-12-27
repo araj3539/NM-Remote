@@ -13,6 +13,14 @@ This independent Android client adapts [araj3539/NM-Remote at 91c17db](https://g
 
 Only use content you have permission to access. Service availability, supported titles, streaming formats and sign-in rules are outside the app’s control. The APK contains no catalogue, subscription or video files. There is no Android TV launcher or remote-control interface.
 
+## When the catalogue is unavailable
+
+Select **⋯ → Open NetMirror on the web** at any time. The same option appears if the catalogue takes more than a few seconds to load. It opens [net11.cc/home](https://net11.cc/home) in a browser tab. Use **Find latest link** to visit [NetMirror’s main site](https://netmirror.gg/) if that address changes. The website may require its own verification or sign-in. The app sends no session token, search terms or viewing history to the browser. Web playback uses the website’s controls and does not sync progress with the app.
+
+After each successful load, the app saves a copy of that section’s public titles, descriptions and stable artwork links in its private cache for up to seven days. Android may clear this cache. Saved pages appear while the app refreshes. Artwork, details, search and video still need their respective services. On a first launch during an outage there may be no saved titles.
+
+The app retries a temporary catalogue failure once after 20 seconds while the section is open. You can also press **Try again** or **Retry**. A successful refresh automatically replaces the saved titles. GitHub update checks are independent of the catalogue.
+
 ## Home recommendations
 
 **Discover today** rotates through different categories. After you watch or like titles, **Picked for you** favors catalogue rows containing those titles. Each row contributes at most three suggestions. Tap **Shuffle** for a different mix. The app removes duplicate cards across Home and leaves Movies, Series and Search available for exploring the full catalogue.

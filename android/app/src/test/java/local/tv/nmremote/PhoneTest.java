@@ -21,11 +21,15 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PhoneTest {
     static volatile boolean offline;
+    static volatile boolean timeout;
+    static final java.util.concurrent.atomic.AtomicInteger homeCalls=new java.util.concurrent.atomic.AtomicInteger();
     static boolean recommendations;
     static volatile int offeredCode;
     static final java.util.concurrent.atomic.AtomicInteger sessions=new java.util.concurrent.atomic.AtomicInteger();
     static class Fixture extends Service {
         @Override Catalog.Page home(int section)throws Exception{
+            homeCalls.incrementAndGet();
+            if(timeout)throw new java.net.SocketTimeoutException();
             if(!recommendations)return super.home(section);
             List<Catalog.Row> shelves=new ArrayList<>();
             int id=100;
@@ -80,12 +84,13 @@ public class PhoneTest {
     View root;
     private void start(boolean disconnected){
         offline=disconnected;
+        homeCalls.set(0);
         offeredCode=BuildConfig.VERSION_CODE+1;
         sessions.set(0);
         controller=Robolectric.buildActivity(Phone.class).setup();
         root=controller.get().getWindow().getDecorView();
     }
-    @After public void stop(){recommendations=false;if(controller!=null)controller.pause().stop().destroy();}
+    @After public void stop(){recommendations=false;timeout=false;if(controller!=null)controller.pause().stop().destroy();}
     private View find(View v,String value){
         if(v instanceof TextView t && value.contentEquals(t.getText()))return v;
         if(v.getContentDescription()!=null&&value.contentEquals(v.getContentDescription()))return v;
@@ -203,6 +208,62 @@ public class PhoneTest {
         waitFor("Try again").performClick();
         waitFor("Documentaries");
         assertEquals(0,sessions.get());
+    }
+
+    @Test public void outageOffersWebOnlyOnTapAndRetriesOnce()throws Exception{
+        timeout=true;
+        start(false);
+        waitFor("Try again");
+        waitFor("NetMirror took too long to respond. We’ll retry once shortly.");
+        capture("outage");
+        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
+        waitFor("Open NetMirror on the web").performClick();
+        android.content.Intent web=Shadows.shadowOf(controller.get()).getNextStartedActivity();
+        assertEquals(android.content.Intent.ACTION_VIEW,web.getAction());
+        assertEquals("https://net11.cc/home",web.getDataString());
+        // AndroidX Custom Tabs can include the phone's preferred language.
+        android.os.Bundle headers=web.getBundleExtra(android.provider.Browser.EXTRA_HEADERS);
+        if(headers!=null)for(String key:headers.keySet())assertTrue(key,"Accept-Language".equalsIgnoreCase(key));
+        waitFor("Find latest link").performClick();
+        assertEquals("https://netmirror.gg/",Shadows.shadowOf(controller.get()).getNextStartedActivity().getDataString());
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21));
+        waitFor("NetMirror took too long to respond.");
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(45));
+        assertEquals(2,homeCalls.get());
+        assertEquals(0,sessions.get());
+    }
+
+    @Test public void savedPagesSurviveRestartAndRecoverAutomatically()throws Exception{
+        start(false);
+        waitFor("Documentaries");
+        controller.pause().stop().destroy();
+        timeout=true;
+        start(false);
+        waitFor("Saved titles · NetMirror took too long to respond.");
+        waitFor("Documentaries");
+        capture("saved");
+        timeout=false;
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21));
+        for(int i=0;i<100 && find(root,"Web").isShown();i++){
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
+            Thread.sleep(10);
+        }
+        assertEquals(2,homeCalls.get());
+        assertFalse(waitFor("Web").isShown());
+        waitFor("Documentaries");
+        assertEquals(0,sessions.get());
+    }
+
+    @Test public void changingSectionCancelsAutomaticRetry()throws Exception{
+        timeout=true;
+        start(false);
+        waitFor("Try again");
+        timeout=false;
+        waitFor("Browse Movies").performClick();
+        waitFor("Documentaries");
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(45));
+        assertEquals(2,homeCalls.get());
+        assertNull(find(root,"Try again"));
     }
 
     @Test public void browsingNeverStartsPlaybackSession()throws Exception{
