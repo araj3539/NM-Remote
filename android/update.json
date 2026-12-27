@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
-  "size": 4613202,
-  "sha256": "927cd220f9aea62070ba19297c6cdd3019aacd659ffc168670c0ccd3a7b5442f",
-  "notes": "Enable automatic Android releases and make update checks available through the existing app menu",
-  "sourceCommit": "8605132683391ec235fc0b3a3d96145ca61a127a"
+  "versionCode": 5,
+  "versionName": "1.0.4",
+  "size": 4638282,
+  "sha256": "9dba582db4b3e803088474ec86826d48b4aaf01f02a23f9201619ba00100a640",
+  "notes": "Resume watching, discover personalized picks and use new playback controls",
+  "sourceCommit": "ff554f9b51031950b2dec44402b2ac5b85d086fd"
 }
