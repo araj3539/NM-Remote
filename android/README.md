@@ -4,6 +4,12 @@
 
 This independent Android client adapts [araj3539/NM-Remote at 91c17db](https://github.com/araj3539/NM-Remote/tree/91c17db13a052f6047cf94969f507e56590cf277). It uses the same NetMirror TV service protocol with a native touchscreen interface. It needs Android 8.0 or newer and an internet connection. The package ID is `local.tv.nmremote.phone`.
 
+## Native recovery branch
+
+The linked 1.0.4 APK predates these changes. This branch still needs a reachable NetMirror TV service for live data and playback. It has no browser or WebView integration.
+
+After a successful visit, the phone keeps one catalogue snapshot for each of Home, Movies and Series in the app cache for up to seven days. Android can clear that cache. On startup the native screen shows saved rows while refreshing. If there is no snapshot, Home can still show unfinished titles from watch history. A first install during an outage shows the error and a retry button. Videos, session tokens and signed artwork URLs are never saved in the catalogue.
+
 ## Install and use
 
 1. Transfer the signed APK to your phone. Open it in Files and select **Install**. If prompted, allow that file manager to install apps for this installation. You can turn that permission off again afterwards.

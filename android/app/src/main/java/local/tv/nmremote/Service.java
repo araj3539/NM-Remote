@@ -14,9 +14,20 @@ class Service {
     static class Notice extends IOException {
         Notice(String message) { super(message); }
     }
+    static class Unavailable extends Notice {
+        Unavailable(int code){super("NetMirror is temporarily unavailable (HTTP "+code+").");}
+    }
+
+    static String message(Exception e){
+        if(e instanceof Notice)return e.getMessage();
+        if(e instanceof SocketTimeoutException)return "NetMirror took too long to respond.";
+        if(e instanceof UnknownHostException)return "Can’t find the NetMirror server. Check your network or DNS.";
+        if(e instanceof javax.net.ssl.SSLException)return "Couldn’t establish a secure connection to NetMirror.";
+        if(e instanceof JSONException)return "NetMirror returned an unreadable response.";
+        if(e instanceof IllegalArgumentException)return "This title has no compatible video.";
+        return "Couldn’t connect to NetMirror. The service may be unavailable.";
+    }
     private volatile String playbackToken = "";
-
-
 
     static byte[] fetch(String url, Map<String,String> headers, int timeout, int limit) throws IOException {
         HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
@@ -29,6 +40,7 @@ class Service {
             for (Map.Entry<String,String> h:headers.entrySet()) con.setRequestProperty(h.getKey(),h.getValue());
             int code = con.getResponseCode();
             if ((code==401 || code==403) && headers.containsKey("Usertoken")) throw new SessionExpired();
+            if (code>=500 && code<600 && url.startsWith(ORIGIN)) throw new Unavailable(code);
             if (code!=200) throw new Notice("The service returned HTTP "+code+". Try again later.");
             try (InputStream input=con.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
                 byte[] buf = new byte[8192];

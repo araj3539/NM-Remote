@@ -19,6 +19,9 @@ public class MainActivity extends Activity {
     private final ExecutorService pool=Executors.newFixedThreadPool(6);
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Map<Integer,Page> pages=new HashMap<>();
+    private final Set<Integer> stale=new HashSet<>();
+    private CatalogueCache cache;
+    private LinearLayout serviceBar;
     private Ui u;
     private Service api;
     private FrameLayout root,content,overlay;
@@ -46,6 +49,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (Build.VERSION.SDK_INT>=33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
         viewing=new Viewing(this);
+        cache=new CatalogueCache(getCacheDir());
         api=anonymous();
         updates=new AppUpdates(this,updateFeed(),available->{
             if(updateButton!=null)updateButton.setVisibility(available?View.VISIBLE:View.GONE);
@@ -63,9 +67,7 @@ public class MainActivity extends Activity {
             } catch(Exception e) {
                 handler.post(()->{
                     if(key!=epoch)return;
-                    fail.accept(e instanceof Service.Notice ? e.getMessage() :
-                        e instanceof IllegalArgumentException ? "This title has no compatible video." :
-                        "Couldn’t reach the service. Check your connection and try again.");
+                    fail.accept(Service.message(e));
                 });
             }
         });
@@ -103,6 +105,9 @@ public class MainActivity extends Activity {
         bar.addView(updateButton,W,W);
         bar.addView(u.control(R.drawable.ic_more,"Options",this::options),u.d(48),u.d(48));
         screen.addView(bar,M,u.d(60));
+        serviceBar=u.stack(true);u.pad(serviceBar,14,5);
+        serviceBar.setBackgroundColor(PLATE);serviceBar.setVisibility(View.GONE);
+        screen.addView(serviceBar,M,W);
         content=new FrameLayout(this); u.flex(screen,content);
         LinearLayout nav=u.stack(true);
         nav.setBackgroundColor(0xff101420);
@@ -121,18 +126,62 @@ public class MainActivity extends Activity {
         }
         screen.addView(nav,M,W);
         if(index==3)search();
-        else if(pages.containsKey(index))browse(pages.get(index));
-        else {
-            spin(content);
-            Service s=api;
-            load(()->s.home(index),p->{pages.put(index,p);browse(p);},error->failure(content,error,()->tab(index)));
-        }
+        else if(pages.containsKey(index)&&!stale.contains(index))browse(pages.get(index));
+        else refreshCatalogue(index);
+    }
+
+    private void banner(String message,boolean retry) {
+        serviceBar.removeAllViews();
+        u.flex(serviceBar,u.label(message,14,WHITE,false));
+        if(retry)serviceBar.addView(u.button("Retry",0,true,()->tab(section)));
+        serviceBar.setVisibility(View.VISIBLE);
+    }
+
+    private void refreshCatalogue(int index) {
+        int request=epoch;
+        boolean readDisk=!pages.containsKey(index);
+        if(!readDisk){
+            browse(pages.get(index));
+            banner("Refreshing saved titles…",false);
+        }else spin(content);
+        load(()->{
+            if(readDisk){
+                Page saved=cache.read(index);
+                handler.post(()->{
+                    if(request!=epoch)return;
+                    if(saved!=null){
+                        pages.put(index,saved);stale.add(index);
+                        browse(saved);
+                        banner("Refreshing saved titles…",false);
+                    }else if(index==0&&!viewing.unfinished().isEmpty()){
+                        browse(new Page(Collections.emptyList(),Collections.emptyList()));
+                        banner("Loading the catalogue…",false);
+                    }
+                });
+            }
+            Page page=api.home(index);
+            cache.save(index,page);
+            return page;
+        },page->{
+            stale.remove(index);pages.put(index,page);
+            serviceBar.setVisibility(View.GONE);
+            browse(page);
+        },message->{
+            if(pages.containsKey(index)||(index==0&&!viewing.unfinished().isEmpty())){
+                banner(message+" Showing saved titles. Playback needs the service.",true);
+            }else failure(content,message,()->tab(index));
+        });
+    }
+
+    private void refreshTab() {
+        if(section!=3)stale.add(section);
+        tab(section);
     }
 
     private void options() {
         new AlertDialog.Builder(this).setTitle("NM Remote")
             .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote"},(dialog,i)->{
-                if(i==0){pages.remove(section);tab(section);}
+                if(i==0)refreshTab();
                 if(i==1)updates.check(true);
                 if(i==2)resetViewing();
                 if(i==3)new AlertDialog.Builder(this).setTitle("NM Remote for Android")
@@ -151,6 +200,7 @@ public class MainActivity extends Activity {
 
     private void redrawHome(){
         if(section==0 && pages.containsKey(0))browse(pages.get(0));
+        else if(section==0)tab(0);
     }
 
     private void rate(Item item,boolean resume){
@@ -248,7 +298,7 @@ public class MainActivity extends Activity {
         TextView description=u.label(item.summary(),14,DIM,false);description.setMaxLines(2);
         description.setVisibility(item.summary().isEmpty()?View.GONE:View.VISIBLE);
         box.addView(description);
-        if(item.title().isEmpty()||item.meta().isEmpty()){
+        if(!stale.contains(section)&&(item.title().isEmpty()||item.meta().isEmpty())){
             Service s=api;
             load(()->s.details(item),detail->{
                 if(hero.getTag()!=item)return;

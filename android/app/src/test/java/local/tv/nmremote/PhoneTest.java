@@ -43,7 +43,7 @@ public class PhoneTest {
                 sessions.incrementAndGet();
                 return new JSONObject().put("status","ok").put("usertoken","test");
             }
-            if (offline) throw new IOException();
+            if (offline) throw new java.net.SocketTimeoutException();
             if(r.equals("main.php"))return new JSONObject("""
                 {"status":"otp","slider":[{"id":"42","title":"The Last Crossing","desc":"A fishing town prepares for the last crossing of the season.","year":"2025","runtime":"1h 42m","hdsd":"HD"},{"id":43,"title":"The Coast","year":"2026"}],
                 "post":[{"cate":"Documentaries","ids":[{"id":"42","t":"The Last Crossing"},{"id":"43","t":"The Coast"},{"id":"44","t":"Evening"}]},
@@ -197,11 +197,54 @@ public class PhoneTest {
         start(true);
         assertNotNull(find(root,"Browse Home"));
         waitFor("Try again");
+        assertNotNull(find(root,"NetMirror took too long to respond."));
         assertNull(find(root,"Sign in to NM Remote"));
         assertEquals(0,sessions.get());
         offline=false;
         waitFor("Try again").performClick();
         waitFor("Documentaries");
+        assertEquals(0,sessions.get());
+    }
+
+    @Test public void savedCatalogueSurvivesTimeoutAndRetryReplacesIt()throws Exception{
+        CatalogueCache cache=new CatalogueCache(RuntimeEnvironment.getApplication().getCacheDir());
+        Catalog.Item saved=DiscoveryTest.card(12);
+        cache.save(0,new Catalog.Page(List.of(saved),List.of(new Catalog.Row("Saved row",
+                List.of(DiscoveryTest.card(13))))));
+        start(true);
+        waitFor("Retry");
+        waitFor("Saved row");
+        assertNull(find(root,"Documentaries"));
+        assertEquals(0,sessions.get());
+        offline=false;
+        waitFor("Retry").performClick();
+        waitFor("Documentaries");
+        assertNull(find(root,"Saved row"));
+        assertNull(find(root,"Retry"));
+        assertEquals(0,sessions.get());
+    }
+
+    @Test public void watchHistoryIsAvailableWhenThereIsNoCatalogue()throws Exception{
+        Viewing state=new Viewing(RuntimeEnvironment.getApplication());
+        Catalog.Item item=new Catalog.Item(0,"43","The Coast","","","");
+        state.record(item,item,65000,185000,false);
+        start(true);
+        waitFor("Retry");
+        waitFor("Resume The Coast, 2 min left");
+        assertEquals(0,sessions.get());
+        waitFor("Browse Movies").performClick();
+        waitFor("Try again");
+        assertNull(find(root,"Continue watching"));
+    }
+
+    @Test public void coldStartAfterSuccessfulVisitKeepsTitlesDuringOutage()throws Exception{
+        start(false);
+        waitFor("Documentaries");
+        controller.pause().stop().destroy();
+        start(true);
+        waitFor("Retry");
+        waitFor("Documentaries");
+        assertNull(find(root,"Try again"));
         assertEquals(0,sessions.get());
     }
 
