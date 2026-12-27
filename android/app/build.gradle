@@ -13,6 +13,14 @@ android {
         versionName providers.gradleProperty('phoneVersionName').getOrElse(published.versionName.toString())
     }
     buildFeatures { buildConfig true }
+    buildTypes {
+        phoneCheck {
+            applicationIdSuffix '.check'
+            versionNameSuffix '-check'
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['debug']
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

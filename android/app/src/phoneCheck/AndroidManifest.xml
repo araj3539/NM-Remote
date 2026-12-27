@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
+    <application android:label="NM Check" tools:replace="android:label">
+        <provider android:name="androidx.core.content.FileProvider" tools:node="remove"/>
+        <activity android:name=".MainActivity" tools:node="remove"/>
+        <activity android:name=".WatchActivity" tools:node="remove"/>
+        <activity android:name=".PhoneCheckActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

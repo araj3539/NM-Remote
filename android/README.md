@@ -10,6 +10,14 @@ The linked 1.0.4 APK predates these changes. This branch still needs a reachable
 
 After a successful visit, the phone keeps one catalogue snapshot for each of Home, Movies and Series in the app cache for up to seven days. Android can clear that cache. On startup the native screen shows saved rows while refreshing. If there is no snapshot, Home can still show unfinished titles from watch history. A first install during an outage shows the error and a retry button. Videos, session tokens and signed artwork URLs are never saved in the catalogue.
 
+### Test connectivity on an Android phone
+
+Build the separate NM Check app with `./gradlew :app:assemblePhoneCheck` from the Android directory. The debug-signed APK in `app/build/outputs/apk/phoneCheck/` uses package ID `local.tv.nmremote.phone.check`. It can be installed alongside NM Remote.
+
+Tap **Run checks** to test the phone configuration, the reviewed mobile Home address and the original catalogue using NM Remote's HTTP client. The first check confirms whether the address still matches. It never follows an unreviewed address. The second reports the mobile page format and counts potential title markers. The third waits up to 26 seconds for a read so a gateway error can surface. A count of HTML markers does not establish that titles are playable.
+
+**Copy results** puts only the build version, status summaries, counts and timings on the clipboard. The app does not load a browser, request a playback session or send a report. The production APK excludes the check screen.
+
 ## Install and use
 
 1. Transfer the signed APK to your phone. Open it in Files and select **Install**. If prompted, allow that file manager to install apps for this installation. You can turn that permission off again afterwards.
