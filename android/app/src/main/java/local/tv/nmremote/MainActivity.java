@@ -26,7 +26,10 @@ public class MainActivity extends Activity {
     private List<Integer> providers=Arrays.asList(0,1,2);
     private AlertDialog pending;
     private boolean inFront;
-    private Video waiting;
+    private Playback waiting;
+    private Viewing viewing;
+    private boolean refreshOnReturn;
+    private long rotation=System.currentTimeMillis()/86400000L;
     private AppUpdates updates;
     private TextView updateButton;
 
@@ -42,6 +45,7 @@ public class MainActivity extends Activity {
         u.insets(root,false);
         setContentView(root);
         if (Build.VERSION.SDK_INT>=33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
+        viewing=new Viewing(this);
         api=anonymous();
         updates=new AppUpdates(this,updateFeed(),available->{
             if(updateButton!=null)updateButton.setVisibility(available?View.VISIBLE:View.GONE);
@@ -127,12 +131,38 @@ public class MainActivity extends Activity {
 
     private void options() {
         new AlertDialog.Builder(this).setTitle("NM Remote")
-            .setItems(new String[]{"Refresh","Check for updates","About NM Remote"},(dialog,i)->{
+            .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote"},(dialog,i)->{
                 if(i==0){pages.remove(section);tab(section);}
                 if(i==1)updates.check(true);
-                if(i==2)new AlertDialog.Builder(this).setTitle("NM Remote for Android")
+                if(i==2)resetViewing();
+                if(i==3)new AlertDialog.Builder(this).setTitle("NM Remote for Android")
                     .setMessage("Version "+BuildConfig.VERSION_NAME+"\n\nIndependent client based on araj3539/NM-Remote. Only play content you are authorized to access.\n\nBrowsing opens without a login. NetMirror receives searches and playback requests. Playback sessions stay in memory. GitHub hosts update checks and downloads.")
                     .setPositiveButton("Close",null).show();
+            }).show();
+    }
+
+    private void resetViewing(){
+        new AlertDialog.Builder(this).setTitle("Reset recommendations?")
+            .setMessage("Remove watch progress, likes and hidden titles from this phone?")
+            .setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,i)->{
+                viewing.clear();rotation++;tab(0);
+            }).show();
+    }
+
+    private void redrawHome(){
+        if(section==0 && pages.containsKey(0))browse(pages.get(0));
+    }
+
+    private void rate(Item item,boolean resume){
+        Viewing.Mark mark=resume?viewing.progress(item):null;
+        Item subject=mark==null?item:mark.parent();
+        boolean liked=viewing.likes(subject);
+        String[] actions={liked?"Remove like":"More like this",resume?"Remove from Continue watching":"Hide from Home"};
+        new AlertDialog.Builder(this).setTitle(subject.title().isEmpty()?"Tune your recommendations":subject.title())
+            .setItems(actions,(d,index)->{
+                if(index==1 && resume)viewing.removeSeries(subject);
+                else viewing.feedback(subject,index==0);
+                redrawHome();
             }).show();
     }
 
@@ -160,28 +190,43 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         RecyclerView feed=list(false);
         content.addView(feed,M,M);
-        FrameLayout hero=new FrameLayout(this);
-        hero.setLayoutParams(new RecyclerView.LayoutParams(M,W));
-        feature(hero,page.featured(),0);
+        Discovery.Home home=section==0?Discovery.arrange(page,viewing.recent,viewing.liked,viewing.hidden,
+            viewing.unfinished(),rotation):new Discovery.Home(page.featured(),page.shelves(),null,null);
+        int offset=home.featured().isEmpty()?0:1;
+        if(offset==0&&home.rows().isEmpty()){
+            failure(content,"No titles left on Home. Use the menu to reset your recommendations.",this::resetViewing);
+            return;
+        }
         feed.setAdapter(new RecyclerView.Adapter<Holder>() {
-            public int getItemCount(){return 1+page.shelves().size();}
-            public int getItemViewType(int n){return n==0?0:1;}
+            public int getItemCount(){return offset+home.rows().size();}
+            public int getItemViewType(int n){return n<offset?0:1;}
             public Holder onCreateViewHolder(ViewGroup p,int type) {
-                if(type==0)return new Holder(hero);
+                if(type==0){
+                    FrameLayout hero=new FrameLayout(MainActivity.this);
+                    hero.setLayoutParams(new RecyclerView.LayoutParams(M,W));
+                    feature(hero,home.featured(),0);
+                    return new Holder(hero);
+                }
                 LinearLayout row=u.stack(false);
                 row.setLayoutParams(new RecyclerView.LayoutParams(M,W));
-                TextView title=u.label("",19,WHITE,true);u.pad(title,18,12);row.addView(title);
+                LinearLayout head=u.stack(true);u.pad(head,18,0);
+                TextView title=u.label("",19,WHITE,true);u.pad(title,0,12);u.flex(head,title);
+                TextView mix=u.label("Shuffle",14,PINK,true);u.pad(mix,6,14);
+                u.click(mix,()->{rotation++;redrawHome();});head.addView(mix,W,W);
+                row.addView(head,M,W);
                 RecyclerView cards=list(true);u.pad(cards,13,0);row.addView(cards,M,W);
                 u.space(row,9);
                 return new Holder(row);
             }
             public void onBindViewHolder(Holder holder,int n) {
-                if(n==0)return;
-                Row row=page.shelves().get(n-1);
+                if(n<offset)return;
+                Row row=home.rows().get(n-offset);
                 LinearLayout l=(LinearLayout)holder.itemView;
-                ((TextView)l.getChildAt(0)).setText(row.title().isEmpty()?"Explore":row.title());
+                LinearLayout head=(LinearLayout)l.getChildAt(0);
+                ((TextView)head.getChildAt(0)).setText(row.title().isEmpty()?"Explore":row.title());
+                head.getChildAt(1).setVisibility(row==home.suggestions()?View.VISIBLE:View.GONE);
                 RecyclerView cards=(RecyclerView)l.getChildAt(1);
-                cards.setAdapter(new Cards(row.items(),false));cards.scrollToPosition(0);
+                cards.setAdapter(new Cards(row.items(),false,row==home.continuing(),row==home.suggestions()));cards.scrollToPosition(0);
             }
         });
     }
@@ -233,8 +278,11 @@ public class MainActivity extends Activity {
 
     private final class Cards extends RecyclerView.Adapter<Holder> {
         final List<Item> cards;
-        final boolean grid;
-        Cards(List<Item> cards,boolean grid){this.cards=cards;this.grid=grid;}
+        final boolean grid,resume,suggested;
+        Cards(List<Item> cards,boolean grid){this(cards,grid,false,false);}
+        Cards(List<Item> cards,boolean grid,boolean resume,boolean suggested){
+            this.cards=cards;this.grid=grid;this.resume=resume;this.suggested=suggested;
+        }
         public int getItemCount(){return cards.size();}
         public Holder onCreateViewHolder(ViewGroup p,int type) {
             LinearLayout tile=u.stack(false);
@@ -244,6 +292,16 @@ public class MainActivity extends Activity {
             tile.addView(u.cover(12),M,u.d((width-10)*(grid?1.35f:.565f)));
             TextView title=u.label("",14,WHITE,true);title.setMaxLines(2);u.pad(title,1,5);tile.addView(title);
             if(grid)tile.addView(u.label("",12,DIM,false));
+            if(suggested){
+                TextView category=u.label("",12,DIM,false);
+                category.setMaxLines(1);u.pad(category,1,4);tile.addView(category);
+            }
+            if(resume){
+                ProgressBar progress=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
+                progress.setMax(100);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(PINK));
+                tile.addView(progress,M,u.d(10));
+                tile.addView(u.label("",12,DIM,false));
+            }
             return new Holder(tile);
         }
         public void onBindViewHolder(Holder h,int n) {
@@ -260,7 +318,16 @@ public class MainActivity extends Activity {
             caption.setVisibility(item.title().isEmpty()&&!item.art().isEmpty()&&!grid?View.GONE:View.VISIBLE);
             tile.setContentDescription(item.title().isEmpty()?"Open title "+(n+1):item.title()+" on "+NAMES[item.provider()]);
             if(grid)((TextView)tile.getChildAt(2)).setText(NAMES[item.provider()]);
-            u.click(tile,()->details(item));
+            if(suggested)((TextView)tile.getChildAt(2)).setText(item.meta());
+            if(resume){
+                Viewing.Mark m=viewing.progress(item);
+                if(m==null)return;
+                ((ProgressBar)tile.getChildAt(2)).setProgress(m.percent());
+                ((TextView)tile.getChildAt(3)).setText(m.remaining());
+                tile.setContentDescription("Resume "+item.title()+", "+m.remaining());
+                u.click(tile,()->play(item,m.parent(),m.season()));
+            }else u.click(tile,()->details(item));
+            if(section==0)tile.setOnLongClickListener(v->{rate(item,resume);return true;});
         }
     }
 
@@ -366,7 +433,19 @@ public class MainActivity extends Activity {
             if(!info.meta().isEmpty()){u.space(more,8);more.addView(u.label(info.meta(),14,DIM,false));}
             u.space(more,18);
             boolean series=!detail.episodes().isEmpty()||!detail.seasons().isEmpty();
-            if(!series)more.addView(u.button("Play",R.drawable.ic_play,true,()->play(info)),M,W);
+            if(!series){
+                long resume=viewing.resume(info);
+                String label=resume>0?"Resume from "+Playback.time(resume):"Play";
+                more.addView(u.button(label,R.drawable.ic_play,true,()->play(info)),M,W);
+            }
+            u.space(more,12);
+            TextView like=u.button(viewing.likes(info)?"Liked":"More like this",0,false,()->{});
+            like.setOnClickListener(v->{
+                viewing.feedback(info,true);
+                like.setText(viewing.likes(info)?"Liked":"More like this");
+                redrawHome();
+            });
+            more.addView(like,M,W);
             if(!info.summary().isEmpty()){
                 u.space(more,16); TextView summary=u.label(info.summary(),15,DIM,false);
                 summary.setLineSpacing(u.d(4),1); more.addView(summary);
@@ -407,7 +486,9 @@ public class MainActivity extends Activity {
                     for(Item ep:data){
                         n++;
                         String name=ep.title().isEmpty()?"Episode "+n:n+"   "+ep.title();
-                        TextView row=u.button(name,R.drawable.ic_play,false,()->play(ep));
+                        long ms=viewing.resume(ep);
+                        if(ms>0)name+="  ·  "+Playback.time(ms);
+                        TextView row=u.button(name,R.drawable.ic_play,false,()->play(ep,info,data));
                         row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);row.setCompoundDrawablePadding(u.d(14));
                         episodes.addView(row,M,W); u.space(episodes,8);
                     }
@@ -417,7 +498,8 @@ public class MainActivity extends Activity {
         },error->{if(overlay==panel)failure(body,error,()->details(item));});
     }
 
-    private void play(Item item) {
+    private void play(Item item) {play(item,item,Collections.emptyList());}
+    private void play(Item item,Item parent,List<Item> season) {
         if(pending!=null)return;
         int request=++attempt;
         AlertDialog dialog=new AlertDialog.Builder(this).setMessage("Opening video…")
@@ -429,17 +511,19 @@ public class MainActivity extends Activity {
         load(()->s.video(item),video->{
             if(attempt!=request)return;
             dialog.dismiss();pending=null;
-            if(inFront)open(video);else waiting=video;
+            Playback playback=new Playback(video,item,parent,season,s);
+            if(inFront)open(playback);else waiting=playback;
         },error->{
             if(attempt!=request)return;
             dialog.dismiss();pending=null;
             new AlertDialog.Builder(this).setTitle("Playback unavailable").setMessage(error)
-              .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item)).show();
+              .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item,parent,season)).show();
         });
     }
 
     @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
-    private void open(Video v) {
+    private void open(Playback v) {
+        refreshOnReturn=true;
         WatchActivity.next=v;
         startActivity(new Intent(this,WatchActivity.class));
     }
@@ -449,7 +533,13 @@ public class MainActivity extends Activity {
         else finish();
     }
     @Override public void onBackPressed(){goBack();}
-    @Override protected void onResume(){super.onResume();inFront=true;updates.resume();if(waiting!=null){open(waiting);waiting=null;}}
+    @Override protected void onResume(){super.onResume();inFront=true;updates.resume();
+        if(refreshOnReturn){
+            refreshOnReturn=false;
+            viewing=new Viewing(this);
+            redrawHome();
+        }
+        if(waiting!=null){open(waiting);waiting=null;}}
     @Override protected void onPause(){inFront=false;super.onPause();}
     @Override protected void onDestroy(){updates.close();clear();pool.shutdownNow();u.close();super.onDestroy();}
 }

@@ -21,9 +21,23 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PhoneTest {
     static volatile boolean offline;
+    static boolean recommendations;
     static volatile int offeredCode;
     static final java.util.concurrent.atomic.AtomicInteger sessions=new java.util.concurrent.atomic.AtomicInteger();
     static class Fixture extends Service {
+        @Override Catalog.Page home(int section)throws Exception{
+            if(!recommendations)return super.home(section);
+            List<Catalog.Row> shelves=new ArrayList<>();
+            int id=100;
+            for(String name:List.of("New discoveries","Documentaries","Adventures","Dramas")){
+                List<Catalog.Item> list=new ArrayList<>();
+                for(String title:List.of("Night train","Green coast","Roads","High tide","Half moon","Light years"))
+                    list.add(new Catalog.Item(0,""+(id++),title,"","",""));
+                Collections.rotate(list,shelves.size());
+                shelves.add(new Catalog.Row(name,list));
+            }
+            return new Catalog.Page(super.home(section).featured(),shelves);
+        }
         @Override JSONObject exchange(String r,Map<String,String> headers)throws Exception{
             if (r.equals("otp.php")){
                 sessions.incrementAndGet();
@@ -71,7 +85,7 @@ public class PhoneTest {
         controller=Robolectric.buildActivity(Phone.class).setup();
         root=controller.get().getWindow().getDecorView();
     }
-    @After public void stop(){if(controller!=null)controller.pause().stop().destroy();}
+    @After public void stop(){recommendations=false;if(controller!=null)controller.pause().stop().destroy();}
     private View find(View v,String value){
         if(v instanceof TextView t && value.contentEquals(t.getText()))return v;
         if(v.getContentDescription()!=null&&value.contentEquals(v.getContentDescription()))return v;
@@ -226,5 +240,104 @@ public class PhoneTest {
         assertNotNull(find(decor,"The Last Crossing"));
         assertNull(WatchActivity.next);
         player.destroy();
+    }
+
+    @Test public void progressAndFeedbackStayOnDeviceAndCanBeReset()throws Exception{
+        android.content.Context ctx=RuntimeEnvironment.getApplication();
+        Viewing state=new Viewing(ctx);state.clear();
+        Catalog.Item series=new Catalog.Item(1,"s","Coast","https://imgcdn.kim/p/s?private=1","","");
+        Catalog.Item episode=new Catalog.Item(1,"e","A storm","","","");
+        state.record(episode,series,90000,180000,false,List.of(episode,
+            new Catalog.Item(1,"e2","Next","","","")));
+        state.feedback(series,true);
+        Viewing restored=new Viewing(ctx);
+        assertTrue(restored.likes(series));
+        assertEquals(90000,restored.resume(episode));
+        assertEquals("e2",restored.unfinished().get(0).season().get(1).id());
+        assertEquals(0,restored.resume(new Catalog.Item(2,"e","A storm","","","")));
+        assertEquals("",restored.unfinished().get(0).parent().art());
+        restored.record(episode,series,179000,180000,false);
+        assertEquals(0,restored.resume(episode));
+        restored.clear();
+        assertTrue(new Viewing(ctx).recent.isEmpty());
+        assertFalse(new Viewing(ctx).likes(series));
+    }
+
+    @Test public void homeResumesSavedEpisodeWithoutStartingASession()throws Exception{
+        Viewing state=new Viewing(RuntimeEnvironment.getApplication());
+        Catalog.Item item=new Catalog.Item(0,"43","The Coast","","","");
+        state.record(item,item,65000,185000,false);
+        start(false);
+        waitFor("Continue watching");
+        waitFor("2 min left");
+        capture("resume");
+        assertEquals(0,sessions.get());
+        waitFor("Resume The Coast, 2 min left").performLongClick();
+        android.app.AlertDialog menu=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        menu.getListView().performItemClick(null,1,1);
+        waitFor("Documentaries");
+        assertNull(find(root,"Continue watching"));
+    }
+
+    @Test public void recommendationsCanBeTunedAndReshuffled()throws Exception{
+        recommendations=true;
+        Viewing state=new Viewing(RuntimeEnvironment.getApplication());
+        state.feedback(DiscoveryTest.card(107),true);
+        start(false);
+        waitFor("Picked for you");
+        capture("picks");
+        waitFor("Shuffle").performClick();
+        waitFor("Picked for you");
+        assertEquals(0,sessions.get());
+    }
+
+    @Test @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
+    public void transportWorksOnSmallAndWideScreens()throws Exception{
+        Catalog.Item item=new Catalog.Item(0,"42","The Last Crossing","","","");
+        WatchActivity.next=new Playback(new Catalog.Video("https://example.invalid/local.m3u8","",item.title()),
+                item,item,Collections.emptyList(),new Fixture());
+        ActivityController<WatchActivity> activity=Robolectric.buildActivity(WatchActivity.class).create();
+        Ui ui=new Ui(activity.get());
+        PlayerControls overlay=new PlayerControls(activity.get(),ui);
+        overlay.setInfo(item.title(),true);
+        long[] position={60000};
+        androidx.media3.common.Player stub=(androidx.media3.common.Player)java.lang.reflect.Proxy.newProxyInstance(
+            getClass().getClassLoader(),new Class[]{androidx.media3.common.Player.class},(obj,method,args)->switch(method.getName()){
+                case "getCurrentPosition" -> position[0];
+                case "getDuration" -> 120000L;
+                case "getBufferedPosition" -> 94000L;
+                case "isCurrentMediaItemSeekable" -> true;
+                case "isPlaying","getPlayWhenReady" -> false;
+                case "getPlaybackState" -> androidx.media3.common.Player.STATE_READY;
+                case "getPlaybackParameters" -> androidx.media3.common.PlaybackParameters.DEFAULT;
+                case "seekTo" -> {position[0]=(long)args[0]; yield null;}
+                default -> throw new AssertionError(method.getName());
+            });
+        overlay.bind(stub);
+        for(int[] dims:new int[][]{{720,360},{320,640}}){
+            int w=ui.d(dims[0]),h=ui.d(dims[1]);
+            overlay.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));overlay.layout(0,0,w,h);
+            assertTrue(find(overlay,"Rotate video").getWidth()>=ui.d(44));
+            Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            Canvas c=new Canvas(bmp);
+            Bitmap backdrop=BitmapFactory.decodeResource(activity.get().getResources(),R.drawable.dusk);
+            c.drawBitmap(backdrop,null,new Rect(0,0,w,h),null);overlay.draw(c);
+            File path=new File("build/phone-tests");path.mkdirs();
+            try(FileOutputStream out=new FileOutputStream(new File(path,"controls-"+dims[0]+".png"))){
+                bmp.compress(Bitmap.CompressFormat.PNG,100,out);
+            }
+        }
+        find(overlay,"Forward 10 seconds").performClick();
+        assertEquals(70000,position[0]);
+        find(overlay,"Back 10 seconds").performClick();
+        assertEquals(60000,position[0]);
+        find(overlay,"Lock controls").performClick();
+        overlay.performClick();
+        assertEquals(View.VISIBLE,find(overlay,"Unlock controls").getVisibility());
+        find(overlay,"Unlock controls").performClick();
+        overlay.pip(true);assertEquals(View.GONE,overlay.getVisibility());
+        overlay.pip(false);assertEquals(View.VISIBLE,overlay.getVisibility());
+        ui.close();activity.destroy();
     }
 }

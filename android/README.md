@@ -13,6 +13,32 @@ This independent Android client adapts [araj3539/NM-Remote at 91c17db](https://g
 
 Only use content you have permission to access. Service availability, supported titles, streaming formats and sign-in rules are outside the app’s control. The APK contains no catalogue, subscription or video files. There is no Android TV launcher or remote-control interface.
 
+## Home recommendations
+
+**Discover today** rotates through different categories. After you watch or like titles, **Picked for you** favors catalogue rows containing those titles. Each row contributes at most three suggestions. Tap **Shuffle** for a different mix. The app removes duplicate cards across Home and leaves Movies, Series and Search available for exploring the full catalogue.
+
+Choose **More like this** in Details, or long-press a Home card to like it or hide it. **Continue watching** remembers your place by provider and episode. Long-press a progress card to remove it. Use **⋯ → Reset recommendations and history** to clear progress, likes and hidden titles on this phone.
+
+Viewing history stays on the phone. It holds up to 60 playback records, including title and episode IDs, playback times, names and public artwork paths. The app never puts playback links, session tokens or search queries in this history.
+
+## Player controls
+
+![Landscape playback controls over the local dusk test image](previews/player.png)
+
+| Gesture or control | Action |
+| --- | --- |
+| Tap the picture | Show or hide controls |
+| Double-tap left, center or right | Skip back ten seconds, play or pause, or skip forward ten seconds |
+| Swipe up or down | Adjust this window's brightness on the left, or the player's volume on the right |
+| Lock | Prevent accidental touches. Tap again to reveal the unlock button |
+| Speed and Audio | Choose a speed from 0.5× to 2× or a supported audio track |
+| CC and settings | Choose subtitles, subtitle size, quality or **Start over** |
+| Fit and rotate | Fit the video, fill the screen with cropping, or change orientation |
+| Picture in picture | Watch in a small floating player on supported phones |
+| Next episode | Play the next available episode in the selected season |
+
+Playback speed, caption size and available language preferences are remembered. When the connection drops, the player makes up to two automatic recovery attempts, requesting a new stream link when needed. It then offers a manual retry. Track availability depends on the video and the device.
+
 ## In-app updates
 
 Install version 1.0.2 or later once to enable updates. When you open the app, it checks [the Android release feed](https://raw.githubusercontent.com/araj3539/NM-Remote/main/android/update.json) in the background if the last successful check was at least 24 hours ago. A failed check leaves browsing available. You can also open **⋯ → Check for updates** at any time.
@@ -50,7 +76,7 @@ The repository variable `ANDROID_SIGNING` must be `github` for publication. Clea
 - `Catalog.java` parses the original catalogue formats, validates IDs, merges provider search results and checks URLs.
 - `Service.java` sends bounded HTTPS requests to the service. The app keeps the session token in memory and sends it only to the API. Artwork and media requests use separate clients. The service receives sign-in codes, search terms and selections. Media hosts receive playback requests and the supplied referrer when applicable.
 - `MainActivity.java` and `Ui.java` provide the phone interface, session handling, scrolling rows, provider filters and episode lists. `WatchActivity.java` uses AndroidX Media3 for HLS playback. Device-specific webOS decoder diagnostics and manual subtitle timing offsets are omitted.
-- JUnit and Robolectric tests exercise the catalogue, direct Home access, offline retry, search, seasons, player handoff, release selection and download integrity. They use fixtures. The first build downloads test dependencies. A live decoder and physical installation are outside the scope of these tests.
+- JUnit and Robolectric tests exercise the catalogue, recommendation ranking, saved progress, gestures and controls, episode handoff, offline retry, search, release selection and download integrity. Media3 tests parse an HLS master playlist and detect video and audio in the repository's local color-bar fixture. The first build downloads test dependencies. Hardware decoding and physical installation are outside the scope of these tests.
 - The screenshots in `previews/` are Android UI renders from the tests using fictional titles and placeholder artwork.
 
 ## Credits

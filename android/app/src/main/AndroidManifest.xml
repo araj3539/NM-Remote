@@ -12,6 +12,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
         </provider>
         <activity android:name=".WatchActivity" android:exported="false"
+            android:supportsPictureInPicture="true" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:screenOrientation="fullSensor"/>
         <activity android:name=".MainActivity" android:screenOrientation="portrait"
