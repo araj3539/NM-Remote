@@ -15,7 +15,7 @@
   <a href="CHANGELOG.md">Release notes</a>
 </p>
 
-**Android phones** · [Download NM Remote 1.0.4 APK](https://github.com/araj3539/NM-Remote/releases/download/android-v1.0.4/NM-Remote-Android-1.0.4.apk) · [Phone setup, in-app updates and source](android/README.md)
+**Android phones** · [Download NM Remote 1.0.5 APK](https://github.com/araj3539/NM-Remote/releases/download/android-v1.0.5/NM-Remote-Android-1.0.5.apk) · [Phone setup, in-app updates and source](android/README.md)
 
 **NM Remote for webOS** is an unofficial NetMirror client for rooted LG webOS TVs. Browse with your Magic Remote, search across providers and play compatible video directly on the TV’s hardware decoder.
 
