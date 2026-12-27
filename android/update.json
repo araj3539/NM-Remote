@@ -1,8 +1,8 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.5",
-  "size": 4712265,
-  "sha256": "64372c290b8ee6d38071718e41a25b146f5788ecc4fda151acd0ab5c7317320f",
-  "notes": "Open NetMirror on the web during outages, browse saved titles and retry automatically",
-  "sourceCommit": "2f13dc62767e9fe2b27e6b6f515cd9a2d02db5de"
+  "versionCode": 7,
+  "versionName": "1.0.6",
+  "size": 4654731,
+  "sha256": "b4ef7676f32486fa3669477a033c26282988c65a5c71231a2333d5a92455fa8b",
+  "notes": "Try net11.cc for native browsing and compatible videos, remove browser fallback",
+  "sourceCommit": "a5297090a47287d09bc0607b4c9ccb254acfe9eb"
 }
