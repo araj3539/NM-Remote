@@ -57,4 +57,63 @@ public class CatalogTest {
         assertTrue(secure("https://example.invalid/v.m3u8?a=1&b=2"));
         assertThrows(IllegalArgumentException.class,()->video(new JSONObject("{\"video_link\":\"file:///test\"}"),null));
     }
+
+    @Test public void publicRowsAreAccessibleWithoutCredentials()throws Exception{
+        class Mock extends Service {
+            JSONObject exchange(String route,Map<String,String> h)throws Exception{
+                assertEquals("main.php",route);
+                assertFalse(h.containsKey("Otp"));
+                assertFalse(h.containsKey("Usertoken"));
+                assertEquals("show",h.get("Page"));
+                return new JSONObject("""
+                    {"status":"otp","post":[{"cate":"Shows","ids":"42,43"}]}
+                    """);
+            }
+        }
+        assertEquals(2,new Mock().home(2).shelves().get(0).items().size());
+    }
+
+    @Test public void searchIsAnonymousAndEmptyChallengesFailInline()throws Exception{
+        class Mock extends Service {
+            JSONObject exchange(String r,Map<String,String> h)throws Exception{
+                assertFalse(h.containsKey("Otp"));
+                assertFalse(h.containsKey("Usertoken"));
+                if(r.startsWith("search")){
+                    assertEquals("search.php?s=A%20%26%20B",r);
+                    assertEquals("pv",h.get("Ott"));
+                    return new JSONObject().put("status","n");
+                }
+                return new JSONObject().put("status","otp");
+            }
+        }
+        Mock api=new Mock();
+        assertTrue(api.find("A & B",1).isEmpty());
+        assertThrows(Service.Notice.class,()->api.home(0));
+        assertThrows(Service.Notice.class,()->api.details(info(null,0,"42","")));
+    }
+
+    @Test public void playbackSessionIsLazyAndClearedOnExpiry()throws Exception{
+        class Mock extends Service {
+            int sessions,plays;
+            JSONObject exchange(String r,Map<String,String> h)throws Exception {
+                if(r.equals("otp.php")){
+                    assertTrue(h.containsKey("Otp"));
+                    assertFalse(h.containsKey("Usertoken"));
+                    return new JSONObject().put("status","ok").put("usertoken","key"+(++sessions));
+                }
+                assertEquals("player.php?id=42",r);
+                assertEquals("key"+sessions,h.get("Usertoken"));
+                if(++plays==2)return new JSONObject().put("status","otp");
+                return new JSONObject().put("video_link","https://example.invalid/a.m3u8");
+            }
+        }
+        Mock api=new Mock();
+        Item card=info(null,0,"42","");
+        assertEquals(0,api.sessions);
+        api.video(card);
+        assertThrows(Service.Notice.class,()->api.video(card));
+        assertEquals(1,api.sessions);
+        api.video(card);
+        assertEquals(2,api.sessions);
+    }
 }

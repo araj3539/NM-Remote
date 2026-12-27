@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "1.0.7",
-  "size": 4650629,
-  "sha256": "dcded8fc44fe09fe8043964910074461856aa8f6a44e3ea440b5131ff2048c78",
-  "notes": "Restore the 1.0.4 phone layout and use netmirror.mov for browsing and in-app playback",
-  "sourceCommit": "6eb61cb2fb939021a39fd5ef48d94e48e90c5a77"
+  "versionCode": 5,
+  "versionName": "1.0.4",
+  "size": 4638282,
+  "sha256": "9dba582db4b3e803088474ec86826d48b4aaf01f02a23f9201619ba00100a640",
+  "notes": "Resume watching, discover personalized picks and use new playback controls",
+  "sourceCommit": "ff554f9b51031950b2dec44402b2ac5b85d086fd"
 }

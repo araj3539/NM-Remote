@@ -28,8 +28,7 @@ final class Viewing {
                 int provider=r.getInt("provider");
                 String media=id(r.opt("id")),parent=id(r.opt("parent"));
                 if(provider<0||provider>=CODES.length||media.isEmpty()||parent.isEmpty())continue;
-                String art=r.optString("art");
-                Item root=new Item(provider,parent,r.optString("title"),provider==MOV?movArt(art):image(art,parent),"","");
+                Item root=new Item(provider,parent,r.optString("title"),image(r.optString("art"),parent),"","");
                 Item playable=new Item(provider,media,r.optString("name"),root.art(),"","");
                 recent.add(new Mark(playable,root,Math.max(0,r.optLong("ms")),Math.max(0,r.optLong("total")),
                     r.optBoolean("done"),items(r.optJSONArray("season"),provider,"")));
@@ -80,7 +79,7 @@ final class Viewing {
             Item parent=m.parent(),item=m.media();
             // Only stable, public artwork paths survive. Signed artwork is reloaded from the catalogue.
             String art=parent.art();
-            if(art.contains("?") || !(art.startsWith("https://imgcdn.kim/")||!movArt(art).isEmpty()))art="";
+            if(art.contains("?") || !art.startsWith("https://imgcdn.kim/"))art="";
             JSONArray ids=new JSONArray();
             for(Item episode:m.season())if(ids.length()<80)ids.put(episode.id());
             try{

@@ -26,8 +26,7 @@ public class PhoneTest {
     static final java.util.concurrent.atomic.AtomicInteger sessions=new java.util.concurrent.atomic.AtomicInteger();
     static class Fixture extends Service {
         @Override Catalog.Page home(int section)throws Exception{
-            if(offline)throw new IOException();
-            if(!recommendations)return sample();
+            if(!recommendations)return super.home(section);
             List<Catalog.Row> shelves=new ArrayList<>();
             int id=100;
             for(String name:List.of("New discoveries","Documentaries","Adventures","Dramas")){
@@ -37,34 +36,35 @@ public class PhoneTest {
                 Collections.rotate(list,shelves.size());
                 shelves.add(new Catalog.Row(name,list));
             }
-            return new Catalog.Page(sample().featured(),shelves);
+            return new Catalog.Page(super.home(section).featured(),shelves);
         }
-        Catalog.Page sample()throws Exception{
-            return Catalog.page(new JSONObject("""
-                {"slider":[{"id":"42","title":"The Last Crossing","desc":"A fishing town prepares for the last crossing of the season.","year":"2025","runtime":"1h 42m","hdsd":"HD"},{"id":43,"title":"The Coast","year":"2026"}],
+        @Override JSONObject exchange(String r,Map<String,String> headers)throws Exception{
+            if (r.equals("otp.php")){
+                sessions.incrementAndGet();
+                return new JSONObject().put("status","ok").put("usertoken","test");
+            }
+            if (offline) throw new IOException();
+            if(r.equals("main.php"))return new JSONObject("""
+                {"status":"otp","slider":[{"id":"42","title":"The Last Crossing","desc":"A fishing town prepares for the last crossing of the season.","year":"2025","runtime":"1h 42m","hdsd":"HD"},{"id":43,"title":"The Coast","year":"2026"}],
                 "post":[{"cate":"Documentaries","ids":[{"id":"42","t":"The Last Crossing"},{"id":"43","t":"The Coast"},{"id":"44","t":"Evening"}]},
                 {"cate":"New releases","ids":[{"id":"45","t":"Nightfall"},{"id":"46","t":"The Summit"}]}]}
-                """));
-        }
-        @Override Catalog.Detail details(Catalog.Item item)throws Exception{
-            return Catalog.detail(new JSONObject("""
-                {"title":"The Last Crossing","season":[{"id":"s1","s":"Season 1"},{"id":"s2","s":"Season 2"}],
+                """);
+            if(r.startsWith("post.php"))return new JSONObject("""
+                {"status":"ok","title":"The Last Crossing","season":[{"id":"s1","s":"Season 1"},{"id":"s2","s":"Season 2"}],
                 "episodes":[{"id":"a","title":"Homeward"}],"description":"A fishing town prepares for the last crossing of the season."}
-                """),item);
-        }
-        @Override List<Catalog.Item> episodes(Catalog.Item season){
-            return List.of(new Catalog.Item(0,"b","Open water","","",""));
-        }
-        @Override List<Catalog.Item> find(String query,int provider){
-            return List.of(new Catalog.Item(Catalog.MOV,"42","The Coast","","",""));
-        }
-        @Override Catalog.Video video(Catalog.Item item){
-            sessions.incrementAndGet();
-            return new Catalog.Video(embedded?"https://netmirror.mov/movie/42/?embed=1":
-                "https://example.invalid/local.m3u8","","The Last Crossing");
+                """);
+            if(r.startsWith("episodes.php"))return new JSONObject("""
+                {"status":"ok","episodes":[{"id":"b","title":"Open water"}]}
+                """);
+            if(r.startsWith("search.php"))return new JSONObject("""
+                {"status":"y","searchResult":[{"id":42,"t":"The Coast"}]}
+                """);
+            if(r.equals("player.php?id=42"))return new JSONObject("""
+                {"status":"ok","video_link":"https://example.invalid/local.m3u8","title":"The Last Crossing"}
+                """);
+            return new JSONObject("{}");
         }
     }
-    static volatile boolean embedded;
     public static class Phone extends MainActivity {
         @Override Service anonymous(){return new Fixture();}
         @Override UpdateFeed updateFeed(){
@@ -85,7 +85,7 @@ public class PhoneTest {
         controller=Robolectric.buildActivity(Phone.class).setup();
         root=controller.get().getWindow().getDecorView();
     }
-    @After public void stop(){embedded=false;recommendations=false;if(controller!=null)controller.pause().stop().destroy();}
+    @After public void stop(){recommendations=false;if(controller!=null)controller.pause().stop().destroy();}
     private View find(View v,String value){
         if(v instanceof TextView t && value.contentEquals(t.getText()))return v;
         if(v.getContentDescription()!=null&&value.contentEquals(v.getContentDescription()))return v;
@@ -186,6 +186,8 @@ public class PhoneTest {
         waitFor("Browse Search").performClick();
         EditText query=(EditText)waitFor("");
         query.setText("The Coast");
+        waitFor("3 results");
+        waitFor("Prime Video").performClick();
         waitFor("1 result");
         assertEquals("The Coast",query.getText().toString());
         capture("search");
@@ -238,29 +240,6 @@ public class PhoneTest {
         assertNotNull(find(decor,"The Last Crossing"));
         assertNull(WatchActivity.next);
         player.destroy();
-    }
-
-    @Test public void embeddedPlaybackIsExplicitAndStaysInsideThisApp()throws Exception{
-        embedded=true;
-        start(false);
-        waitFor("Play").performClick();
-        android.content.Intent intent=null;
-        for(int n=0;n<100&&intent==null;n++){
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(30));
-            intent=Shadows.shadowOf(controller.get()).getNextStartedActivity();
-            Thread.sleep(10);
-        }
-        assertNotNull(intent);
-        assertEquals(ProviderActivity.class.getName(),intent.getComponent().getClassName());
-        assertEquals("https://netmirror.mov/movie/42/?embed=1",intent.getStringExtra("watch"));
-        assertNull(intent.getData());assertNull(intent.getAction());
-        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
-        ActivityController<ProviderActivity> provider=Robolectric.buildActivity(ProviderActivity.class,intent).create();
-        try{
-            assertNotNull(find(provider.get().getWindow().getDecorView(),"Provider player"));
-            assertNotNull(find(provider.get().getWindow().getDecorView(),"Go back"));
-            assertNull(Shadows.shadowOf(provider.get()).getNextStartedActivity());
-        }finally{provider.destroy();}
     }
 
     @Test public void progressAndFeedbackStayOnDeviceAndCanBeReset()throws Exception{
