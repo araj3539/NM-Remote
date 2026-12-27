@@ -32,10 +32,18 @@ The debug APK is in `app/build/outputs/apk/debug/`. The release task produces an
 
 ## Publish a phone update
 
-1. Increment `versionCode` and set a new three-part `versionName` in `app/build.gradle`. Run the checks above. Sign the release with the original phone key and name it `NM-Remote-Android-X.Y.Z.apk`. The signing key belongs outside the repository.
-2. Push the tested source. Create a GitHub release tagged `android-vX.Y.Z` at that commit and upload the signed file. Use `gh release create android-vX.Y.Z NM-Remote-Android-X.Y.Z.apk --latest=false --generate-notes` so webOS users keep their current Latest link.
-3. From this directory, with Java on PATH, run `python prepare_update.py NM-Remote-Android-X.Y.Z.apk --tools /path/to/sdk/build-tools/35.0.0 --notes "What's new"`. The helper checks the APK and signing identity and writes `update.json`. A fork needs its own signing fingerprint and repository URLs.
-4. Verify the published asset, then commit and push `android/update.json` to `main`. Update the download links in the READMEs. Android installations use the feed's version code and ignore webOS releases.
+Push or merge a change to the phone app on `main`. The [Android phone release workflow](https://github.com/araj3539/NM-Remote/actions/workflows/android-release.yml) runs for `android/app/src/main/**`, the app and project Gradle files, and the Gradle wrapper. Changes only to documentation, tests, the feed or webOS do not publish a new phone version.
+
+1. Start from current `main`. The publisher commits the feed and download links back to the branch, so pull those changes before the next push.
+2. Use a short, user-facing commit subject. It becomes the in-app release note. The workflow increments both the patch version and Android version code from `update.json`. No manual version edit or tag is needed.
+3. GitHub runs the tests, lint and release build without signing secrets. A separate job signs the tested artifact, verifies the package and original certificate, publishes an `android-vX.Y.Z` release, downloads it for comparison, and updates the feed. The webOS Latest link stays unchanged.
+4. Check the Actions run if a release is missing. The app keeps offering the last verified release until the feed is updated. A manual run on `main` can retry a failed release. A commit already recorded in the feed is skipped.
+
+### Release configuration
+
+The `android-release` GitHub environment restricts deployment to the `main` branch. It holds `ANDROID_KEYSTORE_BASE64` (the PKCS12 phone keystore with alias `nmphone`) and `ANDROID_STORE_PASSWORD`. Keep an independent secure backup of the original signing key. Anyone able to modify a workflow on `main` can potentially use these credentials. Restrict write access accordingly.
+
+The repository variable `ANDROID_SIGNING` must be `github` for publication. Clearing it leaves the test and build job enabled and pauses signing. Only the publishing job requests write access to releases and the branch. Forks must use their own signing identity, repository links and feed.
 
 ## Architecture and checks
 
