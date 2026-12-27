@@ -80,6 +80,37 @@ public class PhoneTest {
             };
         }
     }
+    public static class SitePhone extends Phone {
+        @Override Service anonymous(){
+            return new Net11((section,key,play)->{
+                if(key.isEmpty())return Net11Test.rows();
+                JSONObject data=new JSONObject().put("id",key).put("title","Mountain");
+                return play?data.put("source",Net11Test.VIDEO):data.put("description","A sunrise");
+            },Net11Test.offline());
+        }
+    }
+    @Test @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
+    public void siteSelectionLaunchesOnlyMedia3()throws Exception{
+        offline=true;
+        WatchActivity.next=null;
+        ActivityController<SitePhone> phone=Robolectric.buildActivity(SitePhone.class).setup();
+        try{
+            root=phone.get().getWindow().getDecorView();
+            waitFor("Mountain");
+            assertNull(Shadows.shadowOf(phone.get()).getNextStartedActivity());
+            waitFor("Play").performClick();
+            for(int n=0;n<100&&WatchActivity.next==null;n++){
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
+                Thread.sleep(10);
+            }
+            android.content.Intent intent=Shadows.shadowOf(phone.get()).getNextStartedActivity();
+            assertNotNull(intent);
+            assertEquals(WatchActivity.class.getName(),intent.getComponent().getClassName());
+            assertNull(intent.getData());assertNull(intent.getExtras());
+            assertEquals(Net11Test.VIDEO,WatchActivity.next.video().url());
+            assertEquals("42",WatchActivity.next.media().id());
+        }finally{WatchActivity.next=null;phone.pause().stop().destroy();}
+    }
     ActivityController<Phone> controller;
     View root;
     private void start(boolean disconnected){
@@ -210,22 +241,15 @@ public class PhoneTest {
         assertEquals(0,sessions.get());
     }
 
-    @Test public void outageOffersWebOnlyOnTapAndRetriesOnce()throws Exception{
+    @Test public void outageStaysNativeAndRetriesOnce()throws Exception{
         timeout=true;
         start(false);
         waitFor("Try again");
         waitFor("NetMirror took too long to respond. We’ll retry once shortly.");
         capture("outage");
         assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
-        waitFor("Open NetMirror on the web").performClick();
-        android.content.Intent web=Shadows.shadowOf(controller.get()).getNextStartedActivity();
-        assertEquals(android.content.Intent.ACTION_VIEW,web.getAction());
-        assertEquals("https://net11.cc/home",web.getDataString());
-        // AndroidX Custom Tabs can include the phone's preferred language.
-        android.os.Bundle headers=web.getBundleExtra(android.provider.Browser.EXTRA_HEADERS);
-        if(headers!=null)for(String key:headers.keySet())assertTrue(key,"Accept-Language".equalsIgnoreCase(key));
-        waitFor("Find latest link").performClick();
-        assertEquals("https://netmirror.gg/",Shadows.shadowOf(controller.get()).getNextStartedActivity().getDataString());
+        assertNull(find(root,"Open NetMirror on the web"));
+        assertNull(find(root,"Verify on net11.cc"));
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21));
         waitFor("NetMirror took too long to respond.");
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(45));
@@ -240,16 +264,18 @@ public class PhoneTest {
         timeout=true;
         start(false);
         waitFor("Saved titles · NetMirror took too long to respond.");
+        View banner=(View)waitFor("Retry").getParent();
+        assertNull(find(root,"Web"));
         waitFor("Documentaries");
         capture("saved");
         timeout=false;
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21));
-        for(int i=0;i<100 && find(root,"Web").isShown();i++){
+        for(int i=0;i<100 && banner.isShown();i++){
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
             Thread.sleep(10);
         }
         assertEquals(2,homeCalls.get());
-        assertFalse(waitFor("Web").isShown());
+        assertFalse(banner.isShown());
         waitFor("Documentaries");
         assertEquals(0,sessions.get());
     }

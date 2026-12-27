@@ -3,13 +3,11 @@ package local.tv.nmremote;
 import android.app.*;
 import android.os.*;
 import android.content.*;
-import android.net.Uri;
 import android.text.*;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import androidx.core.view.WindowCompat;
-import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.recyclerview.widget.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -26,14 +24,14 @@ public class MainActivity extends Activity {
     private LinearLayout serviceBar;
     private int catalogueRequest;
     private boolean retryOnReturn;
-    private static final String WEB_HOME="https://net11.cc/home";
-    private static final String WEB_DIRECTORY="https://netmirror.gg/";
+    private SiteReader site;
     private Ui u;
     private Service api;
     private FrameLayout root,content,overlay;
     private int section=-1, epoch, attempt, seasonRequest;
     private List<Integer> providers=Arrays.asList(0,1,2);
     private AlertDialog pending;
+    private Future<?> pendingVideo;
     private boolean inFront;
     private Playback waiting;
     private Viewing viewing;
@@ -42,7 +40,10 @@ public class MainActivity extends Activity {
     private AppUpdates updates;
     private TextView updateButton;
 
-    Service anonymous(){ return new Service(); }
+    Service anonymous(){
+        site=new SiteReader(this);
+        return new Net11(site,new Service());
+    }
     UpdateFeed updateFeed(){ return new UpdateFeed(); }
 
     @Override protected void onCreate(Bundle state) {
@@ -64,9 +65,9 @@ public class MainActivity extends Activity {
         load(api::providers,p->providers=p,error->{});
     }
 
-    private <T> void load(Callable<T> task,Consumer<T> success,Consumer<String> fail) {
+    private <T> Future<?> load(Callable<T> task,Consumer<T> success,Consumer<String> fail) {
         int key=epoch;
-        pool.execute(()->{
+        return pool.submit(()->{
             try {
                 T result=task.call();
                 handler.post(()->{ if(key==epoch) success.accept(result); });
@@ -83,6 +84,7 @@ public class MainActivity extends Activity {
         epoch++; attempt++; seasonRequest++; catalogueRequest++;
         retryOnReturn=false;
         waiting=null;
+        if(pendingVideo!=null){pendingVideo.cancel(true);pendingVideo=null;}
         if(pending!=null){ pending.dismiss(); pending=null; }
         handler.removeCallbacksAndMessages(null);
         root.removeAllViews();
@@ -140,21 +142,25 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void openWeb(String url){
-        try{
-            new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this,Uri.parse(url));
-        }catch(ActivityNotFoundException|SecurityException e){
-            Toast.makeText(this,"Open "+url+" in a browser.",Toast.LENGTH_LONG).show();
+    private boolean needsVerification(){
+        return site!=null && api instanceof Net11 net && net.requiresVerification();
+    }
+    private void verify(){
+        if(site==null)return;
+        try{site.verify(this,()->{
+            if(isDestroyed()||isFinishing())return;
+            stale.add(0);tab(0);
+        });}
+        catch(RuntimeException unavailable){
+            Toast.makeText(this,"Android System WebView is unavailable.",Toast.LENGTH_LONG).show();
         }
     }
 
     private void banner(String message,boolean retry){
         serviceBar.removeAllViews();
         u.flex(serviceBar,u.label(message,13,WHITE,false));
-        if(retry)serviceBar.addView(u.button("Retry",0,false,()->refreshCatalogue(true)));
-        TextView web=u.button("Web",0,true,()->openWeb(WEB_HOME));
-        web.setContentDescription("Open NetMirror on the web");
-        serviceBar.addView(web);
+        if(retry)serviceBar.addView(u.button("Retry",0,true,()->refreshCatalogue(true)));
+        if(retry&&needsVerification())serviceBar.addView(u.button("Verify",0,false,this::verify));
         serviceBar.setVisibility(View.VISIBLE);
     }
 
@@ -171,15 +177,12 @@ public class MainActivity extends Activity {
         u.space(box,10);
         TextView info=u.label(message,15,DIM,false);info.setGravity(Gravity.CENTER);box.addView(info);
         u.space(box,24);
-        box.addView(u.button("Open NetMirror on the web",0,true,()->openWeb(WEB_HOME)),M,W);
-        u.space(box,10);
-        if(!checking)box.addView(u.button("Try again",0,false,()->refreshCatalogue(true)),M,W);
+        if(!checking&&needsVerification()){
+            box.addView(u.button("Verify on net11.cc",0,true,this::verify),M,W);
+            u.space(box,10);
+        }
+        if(!checking)box.addView(u.button("Try again",0,!needsVerification(),()->refreshCatalogue(true)),M,W);
         else box.addView(new ProgressBar(this),u.d(32),u.d(32));
-        u.space(box,16);
-        TextView note=u.label("net11.cc may ask you to sign in. If the address changes, use NetMirror’s main site.",13,DIM,false);
-        note.setGravity(Gravity.CENTER);box.addView(note);
-        TextView directory=u.button("Find latest link",0,false,()->openWeb(WEB_DIRECTORY));
-        directory.setBackgroundColor(BG);directory.setTextColor(PINK);box.addView(directory);
     }
 
     // Keep the saved catalogue visible while refreshing. Ignore late results after switching tabs.
@@ -191,7 +194,7 @@ public class MainActivity extends Activity {
             if(content.getChildAt(0) instanceof ScrollView)outage("Requesting the latest titles.",true);
             handler.postDelayed(()->{
                 if(request==catalogueRequest&&!pages.containsKey(index))
-                    outage("NetMirror is slow to respond. You can use the website while we wait.",true);
+                    outage("Waiting for NetMirror to return the latest titles.",true);
             },2500);
         }
         boolean readCache=!pages.containsKey(index);
@@ -237,16 +240,13 @@ public class MainActivity extends Activity {
 
     private void options() {
         new AlertDialog.Builder(this).setTitle("NM Remote")
-            .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote",
-                "Open NetMirror on the web","Find latest link"},(dialog,i)->{
+            .setItems(new String[]{"Refresh","Check for updates","Reset recommendations and history","About NM Remote"},(dialog,i)->{
                 if(i==0){if(section==3)tab(section);else refreshCatalogue(true);}
                 if(i==1)updates.check(true);
                 if(i==2)resetViewing();
                 if(i==3)new AlertDialog.Builder(this).setTitle("NM Remote for Android")
-                    .setMessage("Version "+BuildConfig.VERSION_NAME+"\n\nIndependent client based on araj3539/NM-Remote. Only play content you are authorized to access.\n\nBrowsing opens without a login. NetMirror receives searches and playback requests. Playback sessions stay in memory. GitHub hosts update checks and downloads.")
+                    .setMessage("Version "+BuildConfig.VERSION_NAME+"\n\nIndependent phone client. Only play content you are authorized to access.\n\nThe catalogue uses net11.cc and the TV service. NetMirror receives searches and playback requests. Site data stays in Android System WebView. GitHub hosts updates.")
                     .setPositiveButton("Close",null).show();
-                if(i==4)openWeb(WEB_HOME);
-                if(i==5)openWeb(WEB_DIRECTORY);
             }).show();
     }
 
@@ -284,9 +284,9 @@ public class MainActivity extends Activity {
         LinearLayout box=u.stack(false);u.pad(box,28,18);box.setGravity(Gravity.CENTER);
         TextView t=u.label(error,16,DIM,false); t.setGravity(Gravity.CENTER);box.addView(t);
         u.space(box,16);box.addView(u.button("Try again",0,true,retry));
-        if(parent!=content){
+        if(parent!=content&&needsVerification()){
             u.space(box,10);
-            box.addView(u.button("Open NetMirror on the web",0,false,()->openWeb(WEB_HOME)));
+            box.addView(u.button("Verify on net11.cc",0,false,this::verify));
         }
         u.layer(parent,box,M,W,Gravity.CENTER);
     }
@@ -618,20 +618,25 @@ public class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setMessage("Opening video…")
             .setNegativeButton("Cancel",(d,i)->d.cancel()).create();
         pending=dialog;
-        dialog.setOnCancelListener(d->{attempt++;pending=null;});
+        dialog.setOnCancelListener(d->{
+            if(request!=attempt)return;
+            attempt++;pending=null;
+            if(pendingVideo!=null){pendingVideo.cancel(true);pendingVideo=null;}
+        });
         dialog.show();
         Service s=api;
-        load(()->s.video(item),video->{
+        pendingVideo=load(()->s.video(item),video->{
             if(attempt!=request)return;
-            dialog.dismiss();pending=null;
+            dialog.dismiss();pending=null;pendingVideo=null;
             Playback playback=new Playback(video,item,parent,season,s);
             if(inFront)open(playback);else waiting=playback;
         },error->{
             if(attempt!=request)return;
-            dialog.dismiss();pending=null;
-            new AlertDialog.Builder(this).setTitle("Playback unavailable").setMessage(error)
-              .setNeutralButton("Open web",(d,i)->openWeb(WEB_HOME))
-              .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item,parent,season)).show();
+            dialog.dismiss();pending=null;pendingVideo=null;
+            AlertDialog.Builder failure=new AlertDialog.Builder(this).setTitle("Playback unavailable").setMessage(error)
+              .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->play(item,parent,season));
+            if(needsVerification())failure.setNeutralButton("Verify",(d,i)->verify());
+            failure.show();
         });
     }
 
@@ -656,5 +661,5 @@ public class MainActivity extends Activity {
         }
         if(waiting!=null){open(waiting);waiting=null;}}
     @Override protected void onPause(){inFront=false;super.onPause();}
-    @Override protected void onDestroy(){updates.close();clear();pool.shutdownNow();u.close();super.onDestroy();}
+    @Override protected void onDestroy(){updates.close();clear();pool.shutdownNow();if(site!=null)site.close();u.close();super.onDestroy();}
 }
