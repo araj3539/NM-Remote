@@ -46,6 +46,34 @@ jobs:
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           fi
+      - name: Cache Android test runtimes
+        if: steps.plan.outputs.version
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/nm-android-tests
+          key: nm-android-tests-15-12650502-i7-native-1.0.16
+      - name: Fetch and verify the large Robolectric JARs
+        if: steps.plan.outputs.version
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/nm-android-tests"
+          cd "$HOME/.cache/nm-android-tests"
+          fetch() {
+            local file="$1-$2.jar" digest="$3" mirror
+            if [[ -f "$file" ]] && echo "$digest  $file" | sha256sum --check --status; then return; fi
+            for mirror in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+              if curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+                "$mirror/org/robolectric/$1/$2/$file" -o "$file.part" &&
+                echo "$digest  $file.part" | sha256sum --check; then
+                mv "$file.part" "$file"
+                return
+              fi
+            done
+            echo "Unable to fetch a verified $file" >&2
+            exit 1
+          }
+          fetch nativeruntime-dist-compat 1.0.16 2f4e879b00eed634d0e43353ecff80db4d5ce24b3b213d1e6053cb21b0ced10f
+          fetch android-all-instrumented 15-robolectric-12650502-i7 33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
       - name: Run unit tests, Android lint and build
         if: steps.plan.outputs.version
         working-directory: android
@@ -54,6 +82,7 @@ jobs:
           CODE: ${{ steps.plan.outputs.code }}
         run: |
           ./gradlew --no-daemon --console=plain -PphoneVersionName="$VERSION" -PphoneVersionCode="$CODE" \
+            -PtestRuntimeDir="$HOME/.cache/nm-android-tests" -PtestSdkDir="$HOME/.cache/nm-android-tests" \
             testDebugUnitTest lintDebug assembleRelease
       - name: Save tested unsigned APK
         if: steps.plan.outputs.version
